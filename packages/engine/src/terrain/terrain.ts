@@ -6,6 +6,7 @@ export const T_MIN = 180;
 export const T_PER_UNIT = 42;
 
 const AUTOMATIZED_DISCOUNT = 0.7;
+const NOVEL_TERM_ZIPF_THRESHOLD = 3;
 const CLAUSE_MARKERS = new Set([
   "and", "but", "or", "so", "because", "although", "though", "while", "when",
   "if", "unless", "until", "since", "that", "which", "who", "whom", "whose", "where",
@@ -13,9 +14,10 @@ const CLAUSE_MARKERS = new Set([
 ]);
 const UNITS = new Set([
   "ms", "s", "min", "h", "hz", "kg", "g", "mg", "km", "m", "cm", "mm", "%",
-  "秒", "分", "時間", "kg", "g", "mg", "km", "m", "cm", "mm", "％",
+  "秒", "分", "時間", "％",
 ]);
-const NEGATIONS = /\b(?:not|no|never|without)\b|(?:ない|なかっ|ません|ぬ|ず)/iu;
+const NEGATIONS = /\b(?:not|no|never|without)\b/iu;
+const JAPANESE_NEGATION_SUFFIXES = /(?:ない|なかっ|ません)$/u;
 const CONTRASTS = /\b(?:however|but|although|though|yet)\b|(?:だが|しかし|けれど|一方)/iu;
 
 function clamp01(value: number): number {
@@ -34,17 +36,14 @@ function contentAtoms(chunk: Chunk): readonly Atom[] {
   return chunk.atoms.filter((atom) => atom.kind === "content");
 }
 
-function chunkLength(chunk: Chunk): number {
+function chunkLength(chunk: Chunk, lang: "ja" | "en"): number {
   const nonPunctuation = chunk.atoms.filter((atom) => atom.kind !== "punct");
-  const hasLatin = nonPunctuation.some((atom) => /\p{Script=Latin}/u.test(atom.text));
 
-  if (hasLatin) {
+  if (lang === "en") {
     return nonPunctuation.length;
   }
 
-  return Array.from(chunk.text).filter((character) =>
-    !/\s|[\p{P}\p{S}]/u.test(character)
-  ).length;
+  return Array.from(chunk.text).filter((character) => !/\s/u.test(character)).length;
 }
 
 function lexicalFeature(
@@ -106,7 +105,12 @@ function informationFeature(chunk: Chunk): number {
   const signals = [
     /\p{N}/u.test(chunk.text),
     tokens.some((token) => UNITS.has(token)),
-    NEGATIONS.test(chunk.text),
+    tokens.some((token) =>
+      NEGATIONS.test(token) ||
+      JAPANESE_NEGATION_SUFFIXES.test(token) ||
+      token === "ぬ" ||
+      token === "ず"
+    ),
     CONTRASTS.test(chunk.text),
     /\p{S}/u.test(chunk.text),
   ];
@@ -114,15 +118,14 @@ function informationFeature(chunk: Chunk): number {
   return signals.filter(Boolean).length / signals.length;
 }
 
-function isNovelTerm(atom: Atom): boolean {
+function isNovelTerm(atom: Atom, freq: FrequencyTable): boolean {
   if (atom.kind !== "content") {
     return false;
   }
 
-  return /^[A-Z][\p{L}\p{M}\p{N}'-]*$/u.test(atom.text) ||
-    /^[A-Z\d]{2,}$/u.test(atom.text) ||
-    /^[\p{Script=Han}]{2,}$/u.test(atom.text) ||
-    (/\p{Script=Latin}/u.test(atom.text) && Array.from(atom.text).length >= 10);
+  const zipf = freq.zipf(atom.text);
+
+  return zipf === undefined || zipf < NOVEL_TERM_ZIPF_THRESHOLD;
 }
 
 function topicShift(
@@ -156,7 +159,7 @@ export interface FrequencyTable {
 }
 
 /**
- * TODO(M1): 地形の生成 (design-spec §3.2)。
+ * チャンク列から、design-spec §3.2 の特徴量に基づく未平滑 terrain を生成する。
  *
  *   T0(c) = T_MIN + T_PER_UNIT*len(c) * (1 + Sum_k wk*fk(c))
  *
@@ -165,6 +168,7 @@ export interface FrequencyTable {
  */
 export function buildTerrain(
   chunks: readonly Chunk[],
+  lang: "ja" | "en",
   profile: UserProfile,
   freq: FrequencyTable,
 ): TerrainPoint[] {
@@ -182,7 +186,9 @@ export function buildTerrain(
     const content = contentAtoms(chunk);
     const lexical = lexicalFeature(content, freq);
     const words = new Set(content.map((atom) => lower(atom.text)));
-    const novelTerms = content.filter(isNovelTerm).map((atom) => lower(atom.text));
+    const novelTerms = content
+      .filter((atom) => isNovelTerm(atom, freq))
+      .map((atom) => lower(atom.text));
     const hasFirstNovelTerm = novelTerms.some((term) => !seenNovelTerms.has(term));
     const features: ChunkFeatures = {
       lexical: lexical.value,
@@ -197,7 +203,7 @@ export function buildTerrain(
       profile.weights.surprisal * features.surprisal +
       profile.weights.information * features.information +
       profile.weights.discourse * features.discourse;
-    const rawT0 = T_MIN + T_PER_UNIT * chunkLength(chunk) * (1 + weightedFeatures);
+    const rawT0 = T_MIN + T_PER_UNIT * chunkLength(chunk, lang) * (1 + weightedFeatures);
     const discountedT0 = profile.stats[chunk.key]?.state === "automatized"
       ? rawT0 * AUTOMATIZED_DISCOUNT
       : rawT0;
