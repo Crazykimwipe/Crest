@@ -1,0 +1,15 @@
+{
+  "name": "crest",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "test": "pnpm -r test",
+    "test:watch": "pnpm --filter @crest/engine test:watch",
+    "lint": "pnpm -r lint",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if git diff --name-only HEAD | grep -q '^packages/engine/'; then pnpm --filter @crest/engine test --silent 2>&1 | tail -5; fi"
+          }
+        ]
+      }
+    ]
+  }
+}
