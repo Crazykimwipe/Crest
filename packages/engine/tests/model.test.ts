@@ -37,8 +37,8 @@ function point(chunkIndex: number, t0 = 100, overrides: Partial<ChunkFeatures> =
   };
 }
 
-function shown(chunkIndex: number, plannedMs = 100, speed = 1): ReadEvent {
-  return { t: chunkIndex * 100, type: "chunk_shown", chunkIndex, plannedMs, speed };
+function shown(chunkIndex: number, plannedMs = 100, speed = 1, t = chunkIndex * 100): ReadEvent {
+  return { t, type: "chunk_shown", chunkIndex, plannedMs, speed };
 }
 
 describe("updateProfile", () => {
@@ -89,6 +89,75 @@ describe("updateProfile", () => {
     expect(BLAME_DECAY).toEqual([1.0, 0.5, 0.25]);
     expect(result.weights.lexical / result.weights.syntactic).toBeCloseTo(2);
     expect(result.weights.lexical / result.weights.surprisal).toBeCloseTo(4);
+  });
+
+  it("applies one brake to only the most recent display of a repeated chunk index", () => {
+    const key = chunkKey("repeat this chunk");
+    const result = updateProfile(
+      profile({
+        [key]: { key, ewmaTime: 200, n: 10, lastBrakeAt: -1, lastSeenAt: 0, state: "automatized" },
+      }),
+      [shown(0, 100, 1, 0), shown(0, 100, 1, 100), { t: 150, type: "brake", chunkIndex: 0, speed: 0.88 }],
+      [chunk(key)],
+      [point(0, 100, { lexical: 1 })],
+    );
+
+    expect(result.stats[key]).toMatchObject({ n: 12, state: "stable", lastBrakeAt: 12, ewmaTime: 170 });
+  });
+
+  it("does not apply more brake credit than BLAME_DECAY allows to repeated displays", () => {
+    const key = chunkKey("repeat this chunk");
+    const input = profile({
+      [key]: { key, ewmaTime: 100, n: 0, lastBrakeAt: -1, lastSeenAt: 0, state: "new" },
+    });
+    const chunks = [chunk(key)];
+    const terrain = [point(0, 100, { lexical: 1 })];
+    const oneBrake = updateProfile(
+      input,
+      [shown(0, 100, 1, 100), { t: 150, type: "brake", chunkIndex: 0, speed: 0.88 }],
+      chunks,
+      terrain,
+    );
+    const repeated = updateProfile(
+      input,
+      [shown(0, 100, 1, 0), shown(0, 100, 1, 100), { t: 150, type: "brake", chunkIndex: 0, speed: 0.88 }],
+      chunks,
+      terrain,
+    );
+
+    expect(repeated.weights.lexical).toBeCloseTo(oneBrake.weights.lexical * 1.5);
+    expect(repeated.weights.lexical).toBeLessThanOrEqual(
+      oneBrake.weights.lexical * BLAME_DECAY.reduce((total, credit) => total + credit, 0),
+    );
+  });
+
+  it("assigns blame by display order after a hold-release re-display", () => {
+    const keys = [chunkKey("first English"), chunkKey("PWAを使う#回"), chunkKey("third English")];
+    const stats = Object.fromEntries(
+      keys.map((key) => [key, { key, ewmaTime: 100, n: 0, lastBrakeAt: -1, lastSeenAt: 0, state: "new" }]),
+    ) as Record<string, ChunkStat>;
+    const result = updateProfile(
+      profile(stats),
+      [
+        shown(0, 100, 1, 0),
+        shown(1, 100, 1, 100),
+        { t: 120, type: "hold_start", chunkIndex: 1 },
+        { t: 200, type: "hold_end", chunkIndex: 1 },
+        shown(0, 100, 1, 210),
+        shown(2, 100, 1, 300),
+        { t: 350, type: "brake", chunkIndex: 2, speed: 0.88 },
+      ],
+      keys.map(chunk),
+      [
+        point(0, 100, { surprisal: 1 }),
+        point(1, 100, { syntactic: 1 }),
+        point(2, 100, { lexical: 1 }),
+      ],
+    );
+
+    expect(result.weights.lexical / result.weights.syntactic).toBeCloseTo(4);
+    expect(result.weights.surprisal).toBeLessThan(0);
+    expect(result.weights.lexical / Math.abs(result.weights.surprisal)).toBeCloseTo(2);
   });
 
   it("updates feature weights toward observed brakes", () => {

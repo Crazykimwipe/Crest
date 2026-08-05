@@ -48,10 +48,15 @@ function initialStat(key: string, plannedMs: number, at: number): ChunkStat {
   };
 }
 
-function demote(state: ChunkStat["state"]): ChunkStat["state"] {
-  if (state === "automatized") return "stable";
-  if (state === "stable") return "seen";
-  return state;
+function demote(state: ChunkStat["state"], times: number): ChunkStat["state"] {
+  let next = state;
+
+  for (let step = 0; step < times; step += 1) {
+    if (next === "automatized") next = "stable";
+    else if (next === "stable") next = "seen";
+  }
+
+  return next;
 }
 
 function ewmaBounded(previous: number, plannedMs: number, braked: boolean): number {
@@ -75,37 +80,46 @@ function isAlignedChunk(
     terrain[chunkIndex]?.chunkIndex === chunkIndex;
 }
 
-function collectShownEvents(
+function buildTimeline(
   events: readonly ReadEvent[],
   chunks: readonly Chunk[],
   terrain: readonly TerrainPoint[],
-): Extract<ReadEvent, { type: "chunk_shown" }>[] {
-  const shown: Extract<ReadEvent, { type: "chunk_shown" }>[] = [];
+): {
+  timeline: { seq: number; chunkIndex: number; plannedMs: number; t: number }[];
+  shownEvents: Extract<ReadEvent, { type: "chunk_shown" }>[];
+  brakesBySeq: ReadonlyMap<number, number>;
+} {
+  const timeline: { seq: number; chunkIndex: number; plannedMs: number; t: number }[] = [];
+  const shownEvents: Extract<ReadEvent, { type: "chunk_shown" }>[] = [];
+  const brakesBySeq = new Map<number, number>();
 
   for (const event of events) {
-    if (event.type !== "chunk_shown" || !isAlignedChunk(event.chunkIndex, chunks, terrain)) {
+    if (event.type === "chunk_shown") {
+      if (!isAlignedChunk(event.chunkIndex, chunks, terrain) ||
+        !Number.isFinite(event.plannedMs) || event.plannedMs <= 0) {
+        continue;
+      }
+
+      const seq = timeline.length;
+      timeline.push({ seq, chunkIndex: event.chunkIndex, plannedMs: event.plannedMs, t: event.t });
+      shownEvents.push(event);
       continue;
     }
 
-    if (!Number.isFinite(event.plannedMs) || event.plannedMs <= 0) {
+    if (event.type !== "brake") {
       continue;
     }
-    shown.push(event);
-  }
 
-  return shown;
-}
-
-function brakeIndices(events: readonly ReadEvent[]): ReadonlySet<number> {
-  const indices = new Set<number>();
-
-  for (const event of events) {
-    if (event.type === "brake") {
-      indices.add(event.chunkIndex);
+    for (let index = timeline.length - 1; index >= 0; index -= 1) {
+      const shown = timeline[index];
+      if (shown !== undefined && shown.t <= event.t) {
+        brakesBySeq.set(shown.seq, (brakesBySeq.get(shown.seq) ?? 0) + 1);
+        break;
+      }
     }
   }
 
-  return indices;
+  return { timeline, shownEvents, brakesBySeq };
 }
 
 function promoteIfEligible(stat: ChunkStat, t0: number, braked: boolean): ChunkStat["state"] {
@@ -144,59 +158,51 @@ export function updateProfile(
 ): UserProfile {
   const stats: Record<string, ChunkStat> = { ...profile.stats };
   const weights: FeatureWeights = { ...profile.weights };
-  const shown = collectShownEvents(events, chunks, terrain);
-  const directBrakes = brakeIndices(events);
+  const { timeline, shownEvents, brakesBySeq } = buildTimeline(events, chunks, terrain);
 
-  for (const observation of shown) {
-    const chunk = chunks[observation.chunkIndex];
-    const point = terrain[observation.chunkIndex];
+  for (const shown of timeline) {
+    const chunk = chunks[shown.chunkIndex];
+    const point = terrain[shown.chunkIndex];
     if (chunk === undefined || point === undefined) {
       continue;
     }
     const previous = stats[chunk.key] ?? initialStat(
       chunk.key,
-      observation.plannedMs,
-      observation.t,
+      shown.plannedMs,
+      shown.t,
     );
-    const braked = directBrakes.has(observation.chunkIndex);
+    const brakeCount = brakesBySeq.get(shown.seq) ?? 0;
+    const braked = brakeCount > 0;
     const n = previous.n + 1;
     const updated: ChunkStat = {
       ...previous,
-      ewmaTime: ewmaBounded(previous.ewmaTime, observation.plannedMs, braked),
+      ewmaTime: ewmaBounded(previous.ewmaTime, shown.plannedMs, braked),
       n,
       lastBrakeAt: braked ? n : previous.lastBrakeAt,
-      lastSeenAt: observation.t,
-      state: braked ? demote(previous.state) : previous.state,
+      lastSeenAt: shown.t,
+      state: braked ? demote(previous.state, brakeCount) : previous.state,
     };
 
     updated.state = promoteIfEligible(updated, point.t0, braked);
     stats[chunk.key] = updated;
   }
 
-  const shownByIndex = new Map<number, Extract<ReadEvent, { type: "chunk_shown" }>>();
-  for (const observation of shown) {
-    shownByIndex.set(observation.chunkIndex, observation);
-  }
-
-  const blameByIndex = new Map<number, number>();
-  for (const event of events) {
-    if (event.type !== "brake") {
-      continue;
-    }
-
+  const blameBySeq = new Map<number, number>();
+  for (const [brakeSeq, brakeCount] of brakesBySeq) {
     for (let offset = 0; offset < BLAME_DECAY.length; offset += 1) {
-      const index = event.chunkIndex - offset;
+      const seq = brakeSeq - offset;
       const credit = BLAME_DECAY[offset];
-      if (credit !== undefined && shownByIndex.has(index)) {
-        blameByIndex.set(index, (blameByIndex.get(index) ?? 0) + credit);
+      if (credit !== undefined && seq >= 0) {
+        blameBySeq.set(seq, (blameBySeq.get(seq) ?? 0) + credit * brakeCount);
       }
     }
   }
 
-  for (const observation of shown) {
-    const chunk = chunks[observation.chunkIndex];
-    const point = terrain[observation.chunkIndex];
-    if (chunk === undefined || point === undefined) {
+  for (const shown of timeline) {
+    const chunk = chunks[shown.chunkIndex];
+    const point = terrain[shown.chunkIndex];
+    const event = shownEvents[shown.seq];
+    if (chunk === undefined || point === undefined || event === undefined) {
       continue;
     }
     const stat = stats[chunk.key];
@@ -204,8 +210,8 @@ export function updateProfile(
       continue;
     }
 
-    const probability = sigmoid(observation.speed * stat.ewmaTime / observation.plannedMs - 1);
-    const blame = blameByIndex.get(observation.chunkIndex);
+    const probability = sigmoid(event.speed * stat.ewmaTime / shown.plannedMs - 1);
+    const blame = blameBySeq.get(shown.seq);
     applySgd(weights, point.features, probability, blame === undefined ? 0 : 1, blame ?? 1);
   }
 
