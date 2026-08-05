@@ -137,4 +137,37 @@ describe("segment", () => {
       BREAK_COST.sentence,
     ]);
   });
+
+  it("never separates a japanese particle from the preceding atom", () => {
+    const chunks = segment("本を読む", "ja", profile(1));
+
+    expect(chunks.map((chunk) => chunk.text)).toEqual(["本を", "読む"]);
+    expect(chunks[0]?.atoms.map((atom) => atom.text)).toEqual(["本", "を"]);
+    expect(chunks[0]?.atoms[0]?.breakCost).toBe(Infinity);
+  });
+
+  it("keeps a japanese formulaic sequence intact (だけでなく)", () => {
+    const chunks = segment("だけでなく", "ja", profile(2));
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]?.text).toBe("だけでなく");
+    expect(chunks[0]?.atoms.map((atom) => atom.text)).toEqual([
+      "だけ",
+      "で",
+      "なく",
+    ]);
+  });
+
+  it("measures japanese targets in characters and english targets in words", () => {
+    const japanese = segment("東京大阪、京都神戸。", "ja", profile(4));
+    const english = segment("tokyo osaka, kyoto kobe.", "en", profile(4));
+
+    expect(japanese.map((chunk) => chunk.text)).toEqual([
+      "東京大阪、",
+      "京都神戸。",
+    ]);
+    expect(japanese.map((chunk) => Array.from(chunk.text).length)).toEqual([5, 5]);
+    expect(english).toHaveLength(1);
+    expect(english[0]?.atoms.filter((atom) => atom.kind !== "punct")).toHaveLength(4);
+  });
 });

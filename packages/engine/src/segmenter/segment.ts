@@ -79,6 +79,10 @@ interface AtomGroup {
   budget: number;
 }
 
+type FormulaTokenList = readonly (readonly string[])[];
+
+const formulaTokenCache: Partial<Record<"ja" | "en", FormulaTokenList>> = {};
+
 function atomLength(atom: Atom, lang: "ja" | "en"): number {
   if (lang === "en") {
     return atom.kind === "punct" ? 0 : 1;
@@ -118,14 +122,22 @@ function toGroups(atoms: readonly Atom[], lang: "ja" | "en"): AtomGroup[] {
   return groups;
 }
 
-function formulaTokens(lang: "ja" | "en"): readonly (readonly string[])[] {
-  const formulas = lang === "en" ? FORMULAS_EN : FORMULAS_JA;
+function formulaTokens(lang: "ja" | "en"): FormulaTokenList {
+  const cached = formulaTokenCache[lang];
 
-  return formulas.map((formula) =>
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const formulas = lang === "en" ? FORMULAS_EN : FORMULAS_JA;
+  const tokens = formulas.map((formula) =>
     toAtoms(formula, lang).map((atom) =>
       lang === "en" ? atom.text.toLowerCase() : atom.text,
     )
   );
+
+  formulaTokenCache[lang] = tokens;
+  return tokens;
 }
 
 /** 各 atom 位置から始まる定型表現について、終端 index を列挙する。 */
