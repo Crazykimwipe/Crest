@@ -5,8 +5,85 @@
 :root {
   background: #0B0D10;
   color: #F3F0E8;
+  font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif;
 }
 
 body {
   margin: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.reader-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  background: #0B0D10;
+  color: #F3F0E8;
+}
+
+.reader-heading {
+  color: #D89A3D;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+.reader-viewport {
+  position: relative;
+  width: min(52rem, 100%);
+  min-height: 18rem;
+  align-self: center;
+  justify-self: center;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+
+.reader-viewport:focus-visible {
+  outline: 1px solid #D89A3D;
+  outline-offset: 0.5rem;
+}
+
+.reader-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.reader-chunk {
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+  font-size: clamp(1.7rem, 5vw, 4rem);
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: 0.015em;
+  will-change: opacity;
+}
+
+.reader-instruction {
+  margin: 0;
+  color: #D89A3D;
+  text-align: center;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-layer,
+  .reader-chunk {
+    transition: none;
+  }
 }
