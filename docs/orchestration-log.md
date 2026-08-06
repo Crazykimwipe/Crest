@@ -78,3 +78,32 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
 `packages/engine` の `it.todo` はゼロになり、63件すべてが実テスト。
 
 次は T4(語彙頻度表)と T5(apps/web 足場)。両者は依存がなく並列可能。
+
+## T5 web足場 — HALT
+
+- スレッド: `T5 web足場` (`019fd636-95f6-7bf0-80a1-cf83aa1d5ba9`, unarchived) / 修復: 0回
+- モデル: Terra / effort medium
+- install: `pnpm 9.12.0 install` 成功
+- 状態: 実装前停止。`.codex/out/T5.md` のみ、機能コード変更なし
+- 理由: `toAtoms` は `packages/engine/src/segmenter/atoms.ts` に実装済みだが、
+  `packages/engine/src/index.ts` から公開されていない。T5完了条件の
+  `@crest/engine` import テストには engine 公開APIの変更が必要で、T5許可範囲外
+- 必要な判断: T5に `packages/engine/src/index.ts` の1行export追加を許可するか、
+  T1側の先行修復として公開APIを整えるか
+- 保持: 分離ワークツリーとスレッドは未マージ・未アーカイブ
+
+## T4 頻度表 — HALT
+
+- スレッド: `T4 頻度表` (`019fd636-9250-7393-b11c-0cef8207cf9b`, unarchived) / 修復: 0回
+- モデル: Luna / effort low
+- 状態: 候補コードは分離ワークツリーに保持、未コミット・未マージ
+- 変更候補: `tools/freq/generate.py`, `tools/freq/README.md`,
+  `apps/web/src/frequency/table.ts`, `.codex/out/T4.md`
+- install: worker環境の初回実行はACLで失敗。監督側の昇格再実行で
+  `pnpm 9.12.0 install` 成功
+- ゲート不合格: 日英テストなし。lint/test/build未検証
+- ライセンス判断: wordfreq公式READMEはデータが CC BY-SA 4.0 とする一方、
+  CSVへの変換は帰属・ライセンス情報を保持できないため不可と明記している。
+  現候補の `word<TAB>zipf` + 別READMEで要件を満たすかは監督判断できない
+- 必要な判断: wordfreq由来データの配布方式を続けるか、別の再配布可能ソースへ替えるか
+- 保持: 分離ワークツリーとスレッドは未マージ・未アーカイブ
