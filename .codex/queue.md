@@ -11,7 +11,7 @@ Phase 0: `done` — `main` 初回コミット `99865b3`、lint/test/build 合格
 | T1 segment | done | T1 segment (archived) | feat/t1-segment | 1 | merged `d1db630`。統合後 lint/test 緑 |
 | T2 terrain | done | T2 terrain (archived) | feat/t2-terrain | 1 | merged `3d13ba2`。統合後 lint/test 緑 |
 | T3 profile | done | T3 profile (`019fd23e-...`) | feat/t3-profile | 2 | `42b6bcf` まで完了、ゲート全合格。**人間が手動マージ**(監督スレッド不調のため) |
-| T4 頻度表 | blocked | T4 頻度表 (`019fd636-9250-...`) | feat/t4-freq | 2 | 実seed・ライセンス確認済み。修復2回後もweb test 2件失敗（Latin混在語の正規化漏れ、union sizeの期待値誤り）。未マージ |
+| T4 頻度表 | done | T4 頻度表 (`019fd636-9250-...`) | feat/t4-freq | 3 | merged `5006949`。統合後 lint/test/build 緑（engine 63 + web 7 tests） |
 | T5 web足場 | done | T5 web足場 (`019fd636-95f6-...`) | feat/t5-web | 0 | merged `1b22dfc`。統合後 lint/test/build 緑（engine 63 + web 2 tests） |
-| T6 読書ループ | todo | - | - | 0 | T5 待ち |
+| T6 読書ループ | todo | - | - | 0 | T4/T5完了。着手可能 |
 | T7-T10 | todo | - | - | 0 | 着手前に仕様を再読 |

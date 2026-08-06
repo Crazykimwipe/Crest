@@ -6,17 +6,16 @@
 ## 2026-08-06
 
 - 終えたこと: T1-T3の監督記録を `de49769` でコミット。T4/T5を分離ワークツリーで並列起動
-- 次にやること: T4は修復上限でHALT。ユーザー判断後、同じスレッドを再開して
-  Latin混在語の保存時正規化とunion sizeテスト期待値を直し、再度ゲートを通す
+- 次にやること: T6読書ループ。着手前に `docs/design-spec.md` の該当節を再読する
 - 解決した判断:
   - T4: 汎用頻度表への依存を減らし、日英の静的種リストと端末内蓄積を合成する2層構成へ変更。
     hermitdave/FrequencyWords はLICENSE/READMEで処理済みデータの再配布を実装前確認する
   - T5: `toAtoms` は内部実装のまま公開しない。完了条件を公開 `segment` のimportテストへ修正
 - 終えたこと: engine公開API `9109eb0` とT5 web足場 `1b22dfc` を統合。
   mainで lint/test/build 緑（engine 63件 + web 2件）
-- 未解決: T4は hermitdave/FrequencyWords のREADME/LICENSEを確認し、英日各5,000語の
-  seed生成まで完了したが、修復2回後の監督テストでweb 2件が失敗。作業スレッドと
-  未マージのworktreeを保持してHALT
+- 終えたこと: ユーザー許可でT4修復3を実施。未使用の `FrequencyTable.size` を
+  `d6cc52c` で削除し、語の正規化をNFKC→小文字化の単一経路へ統一。
+  T4を `5006949` で統合し、mainで lint/test/build 緑（engine 63件 + web 7件）
 
 ## 2026-08-05 (2)
 

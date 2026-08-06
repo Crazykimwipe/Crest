@@ -160,3 +160,24 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
   - unionへ直した `size` に対して、重複語を2件とする旧期待値が残存
 - 結論: 修復上限2回に達したため未コミット・未マージでHALT。
   作業スレッドとworktreeを保持する
+
+## T4 前提修復 — FrequencyTable.size削除
+
+- ユーザー判断: engineで未使用の `FrequencyTable.size` は2層unionの定義を要求せず削除
+- 変更: `packages/engine/src/terrain/terrain.ts`, `packages/engine/tests/terrain.test.ts`
+- コミット: `d6cc52c` (`fix: remove unused frequency table size`)
+- 監督ゲート: pnpm 9.12.0 / lint緑 / engine 63件 + web 2件緑
+
+## T4 2層頻度表 — 完了（修復3）
+
+- ユーザーが修復3を明示許可。スレッド: `T4 頻度表`
+  (`019fd636-9250-7393-b11c-0cef8207cf9b`)
+- モデル: Luna / effort high
+- 正規化: `normalizeWord()` 1箇所にNFKC→小文字化を定義し、seed読込み、
+  個人層の書込み・参照、import countsをすべて同じキー経路へ統一
+- テスト: 英語、日本語、`PWAを使う` のLatin混在日本語をseed経路と
+  蓄積経路の両方で検証。20回境界、Zipf合成、export/importも検証
+- データ: hermitdave/FrequencyWordsの英日各50k総countを分母に、各上位5,000語を同梱
+- 監督ゲート: pnpm 9.12.0 / install成功 / lint緑 /
+  testはengine 63件 + web 7件緑 / build緑
+- コミット: `4e53eb0` / マージ: `feat/t4-freq` → `main` (`5006949`)
