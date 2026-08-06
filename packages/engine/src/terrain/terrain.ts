@@ -154,8 +154,6 @@ function topicShift(
 export interface FrequencyTable {
   /** Zipf 頻度 (1.0〜7.0 程度)。表にない語は undefined */
   zipf(word: string): number | undefined;
-  /** 表に含まれる語数(未知語スパイクの正規化に使う) */
-  readonly size: number;
 }
 
 /**

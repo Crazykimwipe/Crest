@@ -32,7 +32,6 @@ function chunk(
 
 function frequency(entries: Record<string, number>): FrequencyTable {
   return {
-    size: Object.keys(entries).length,
     zipf(word: string): number | undefined {
       return entries[word.toLowerCase()];
     },
