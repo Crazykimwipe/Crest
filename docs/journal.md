@@ -6,11 +6,17 @@
 ## 2026-08-06
 
 - 終えたこと: T1-T3の監督記録を `de49769` でコミット。T4/T5を分離ワークツリーで並列起動
-- 次にやること: engine公開APIを独立コミットで整理し、改訂仕様を反映してT4/T5を同じスレッドでresume
+- 次にやること: T4は修復上限でHALT。ユーザー判断後、同じスレッドを再開して
+  Latin混在語の保存時正規化とunion sizeテスト期待値を直し、再度ゲートを通す
 - 解決した判断:
   - T4: 汎用頻度表への依存を減らし、日英の静的種リストと端末内蓄積を合成する2層構成へ変更。
     hermitdave/FrequencyWords はLICENSE/READMEで処理済みデータの再配布を実装前確認する
   - T5: `toAtoms` は内部実装のまま公開しない。完了条件を公開 `segment` のimportテストへ修正
+- 終えたこと: engine公開API `9109eb0` とT5 web足場 `1b22dfc` を統合。
+  mainで lint/test/build 緑（engine 63件 + web 2件）
+- 未解決: T4は hermitdave/FrequencyWords のREADME/LICENSEを確認し、英日各5,000語の
+  seed生成まで完了したが、修復2回後の監督テストでweb 2件が失敗。作業スレッドと
+  未マージのworktreeを保持してHALT
 
 ## 2026-08-05 (2)
 

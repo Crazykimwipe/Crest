@@ -126,3 +126,37 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
 - 公開型: `FrequencyTable`, `Scheduler`, `SchedulerState`（既存 `types.ts` 公開は維持）
 - 統合後検証: pnpm 9.12.0 / lint緑 / test 63件緑
 - T4/T5の既存分離ワークツリーを `9109eb0` へfast-forwardし、同じスレッドでresume
+
+## T5 web足場 — 完了
+
+- スレッド: `T5 web足場` (`019fd636-95f6-7bf0-80a1-cf83aa1d5ba9`) / 修復: 0回
+- モデル: Terra / effort medium
+- 変更: `apps/web/**`, `pnpm-lock.yaml`
+- 内容: Vite + React + TypeScript + Tailwind + Zustandの空PWA、manifest、
+  Service Worker、engine Worker、公開 `segment` の英日APIテスト
+- 監督ゲート: 範囲・依存・日英テスト・frequency非変更を確認。lint緑、
+  testはengine 63件 + web 2件緑、build緑、Worker bundle生成を確認
+- コミット: `ce708dc` / マージ: `feat/t5-web` → `main` (`1b22dfc`)
+
+## T4 2層頻度表 — 修復1
+
+- 初回候補はライセンス確認後に実装へ進んだが、実seedと日英テストがなく、
+  lint/test/build未検証のためゲート不合格
+- 監督指摘: engine `FrequencyTable.size` 欠落、生countの `log10` はZipf頻度でない、
+  個人層の総token数がexport/importされない、READMEの公式URLが旧wordfreqのまま
+- T5足場をT4ワークツリーへ反映し、Luna + mediumで同じスレッドをresume
+
+## T4 2層頻度表 — HALT（修復2回）
+
+- スレッド: `T4 頻度表` (`019fd636-9250-7393-b11c-0cef8207cf9b`) / 修復: 2回
+- モデル: Luna / 初回 effort low、修復 effort medium
+- ライセンス確認: `hermitdave/FrequencyWords` のREADME/LICENSEを実読。
+  コードMIT、コンテンツCC BY-SA 4.0として再配布条件を `tools/freq/README.md` に記録
+- 候補内容: 英語 `content/2018/en/en_50k.txt`、日本語
+  `content/2016/ja/ja_50k.txt` から各5,000語のseedを生成。2層FrequencyTable、
+  個人頻度のexport/import、英日・Latin混在日本語テストを追加
+- 監督ゲート: `pnpm@9.12.0 install` 成功。engine 63件緑。webは7件中2件失敗
+  - `record()` がLatin混在日本語のtokenを正規化せず保存し、20回後もlookup不能
+  - unionへ直した `size` に対して、重複語を2件とする旧期待値が残存
+- 結論: 修復上限2回に達したため未コミット・未マージでHALT。
+  作業スレッドとworktreeを保持する
