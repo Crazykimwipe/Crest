@@ -117,3 +117,12 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
   `segment` importテストへ変更する
 - 前提修復: apps/webが使用するengine公開APIを独立コミットで整理し、lint/test後に
   同じT4/T5スレッドをresumeする
+
+## T4/T5 resume
+
+- engine公開API: `9109eb0` (`fix: align engine public API`)。`toAtoms` は非公開を維持
+- 公開値: `segment`, `buildTerrain`, `createScheduler`, `updateProfile`, `chunkKey`,
+  `retention`, `T_MIN`, `T_PER_UNIT`, `STAIRCASE`
+- 公開型: `FrequencyTable`, `Scheduler`, `SchedulerState`（既存 `types.ts` 公開は維持）
+- 統合後検証: pnpm 9.12.0 / lint緑 / test 63件緑
+- T4/T5の既存分離ワークツリーを `9109eb0` へfast-forwardし、同じスレッドでresume
