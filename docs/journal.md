@@ -6,7 +6,7 @@
 ## 2026-08-06
 
 - 終えたこと: T1-T3の監督記録を `de49769` でコミット。T4/T5を分離ワークツリーで並列起動
-- 次にやること: T6読書ループ。着手前に `docs/design-spec.md` の該当節を再読する
+- 次にやること: T7地形描画。着手前に `docs/design-spec.md` の該当節を再読する
 - 解決した判断:
   - T4: 汎用頻度表への依存を減らし、日英の静的種リストと端末内蓄積を合成する2層構成へ変更。
     hermitdave/FrequencyWords はLICENSE/READMEで処理済みデータの再配布を実装前確認する
@@ -16,6 +16,10 @@
 - 終えたこと: ユーザー許可でT4修復3を実施。未使用の `FrequencyTable.size` を
   `d6cc52c` で削除し、語の正規化をNFKC→小文字化の単一経路へ統一。
   T4を `5006949` で統合し、mainで lint/test/build 緑（engine 63件 + web 7件）
+- 終えたこと: T6読書ループを `b1df19d` で統合。DOM-free状態機械、固定3-span
+  renderer、pointerdownブレーキ、350ms長押し、正味−18%再開、3チャンクwarmup、
+  自動加速を実装。mainで lint/test/build 緑（engine 63件 + web 21件）
+- 未検証: iPhone Safari実機での60fps・手触り計測は仕様どおり別の手動確認
 
 ## 2026-08-05 (2)
 

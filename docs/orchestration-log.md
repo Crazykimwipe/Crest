@@ -181,3 +181,22 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
 - 監督ゲート: pnpm 9.12.0 / install成功 / lint緑 /
   testはengine 63件 + web 7件緑 / build緑
 - コミット: `4e53eb0` / マージ: `feat/t4-freq` → `main` (`5006949`)
+
+## T6 reader loop — 完了
+
+- スレッド: `T6 reader loop` (`019fd6e8-10e3-7ba3-b693-85987666a6e8`) / 修復: 1回
+- モデル: Sol / 初回 effort high、修復 effort xhigh
+- 変更: `apps/web/src/reader/{loop,renderer,input}.ts` と各テスト、
+  `apps/web/src/shell/App.tsx`, `apps/web/src/styles.css`
+- 構造: `loop.ts` はDOM・隠れた時計に非依存。`renderer.ts` が固定3 layer / 3 spanを
+  再利用し、steady rAFはtransform/opacityのみ。`input.ts` はpointerdown即時応答
+- 状態・操作: idle→calibrating→cruise⇄braked→held→finished、ReadEvent記録、
+  350ms長押し、節頭再開、押下前速度×holdStep、再開後3チャンクwarmup、自動加速
+- テスト: 英語、日本語、Latin混在日本語 `PWAを使う`、状態遷移、イベント順、
+  span identity再利用、reduced-motion、pointer/keyboard入力
+- 修復1: 初回候補の1 chunk=1 span、タップとhold減速の累積、warmup欠落を修正
+- 監督ゲート: pnpm 9.12.0 / install成功 / lint緑 /
+  testはengine 63件 + web 21件緑 / build緑
+- ブラウザ: fresh originでdesktop・375px、3 span、ブレーキopacity、overflowなし、
+  console warning/errorなしを確認。iPhone Safari実機60fpsは別途手動確認
+- コミット: `1785540` / マージ: `feat/t6-reader` → `main` (`b1df19d`)
