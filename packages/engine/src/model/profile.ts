@@ -159,6 +159,7 @@ export function updateProfile(
   const stats: Record<string, ChunkStat> = { ...profile.stats };
   const weights: FeatureWeights = { ...profile.weights };
   const { timeline, shownEvents, brakesBySeq } = buildTimeline(events, chunks, terrain);
+  const predictionEwmaBySeq = new Map<number, number>();
 
   for (const shown of timeline) {
     const chunk = chunks[shown.chunkIndex];
@@ -174,13 +175,14 @@ export function updateProfile(
     const brakeCount = brakesBySeq.get(shown.seq) ?? 0;
     const braked = brakeCount > 0;
     const n = previous.n + 1;
+    predictionEwmaBySeq.set(shown.seq, previous.ewmaTime);
     const updated: ChunkStat = {
       ...previous,
       ewmaTime: ewmaBounded(previous.ewmaTime, shown.plannedMs, braked),
       n,
       lastBrakeAt: braked ? n : previous.lastBrakeAt,
       lastSeenAt: shown.t,
-      state: braked ? demote(previous.state, brakeCount) : previous.state,
+      state: braked ? demote(previous.state, 1) : previous.state,
     };
 
     updated.state = promoteIfEligible(updated, point.t0, braked);
@@ -202,15 +204,12 @@ export function updateProfile(
     const chunk = chunks[shown.chunkIndex];
     const point = terrain[shown.chunkIndex];
     const event = shownEvents[shown.seq];
-    if (chunk === undefined || point === undefined || event === undefined) {
-      continue;
-    }
-    const stat = stats[chunk.key];
-    if (stat === undefined) {
+    const predictionEwma = predictionEwmaBySeq.get(shown.seq);
+    if (chunk === undefined || point === undefined || event === undefined || predictionEwma === undefined) {
       continue;
     }
 
-    const probability = sigmoid(event.speed * stat.ewmaTime / shown.plannedMs - 1);
+    const probability = sigmoid(event.speed * predictionEwma / shown.plannedMs - 1);
     const blame = blameBySeq.get(shown.seq);
     applySgd(weights, point.features, probability, blame === undefined ? 0 : 1, blame ?? 1);
   }

@@ -174,6 +174,40 @@ describe("updateProfile", () => {
     expect(result.weights.lexical).toBeGreaterThan(0);
   });
 
+  it("predicts brake probability from EWMA before the current display updates it", () => {
+    const key = chunkKey("easy prediction target");
+    const result = updateProfile(
+      profile({
+        [key]: { key, ewmaTime: 200, n: 1, lastBrakeAt: -1, lastSeenAt: 0, state: "seen" },
+      }),
+      [shown(0, 100)],
+      [chunk(key)],
+      [point(0, 100, { lexical: 1 })],
+    );
+
+    const probabilityFromPreviousEwma = 1 / (1 + Math.exp(-1));
+    expect(result.stats[key]?.ewmaTime).toBe(170);
+    expect(result.weights.lexical).toBeCloseTo(-0.05 * probabilityFromPreviousEwma, 6);
+  });
+
+  it("demotes only one step when one display receives multiple brakes", () => {
+    const key = chunkKey("repeat brake input");
+    const result = updateProfile(
+      profile({
+        [key]: { key, ewmaTime: 100, n: 5, lastBrakeAt: -1, lastSeenAt: 0, state: "automatized" },
+      }),
+      [
+        shown(0),
+        { t: 50, type: "brake", chunkIndex: 0, speed: 0.88 },
+        { t: 60, type: "brake", chunkIndex: 0, speed: 0.77 },
+      ],
+      [chunk(key)],
+      [point(0)],
+    );
+
+    expect(result.stats[key]).toMatchObject({ n: 6, state: "stable", lastBrakeAt: 6 });
+  });
+
   it("is pure: does not mutate the input profile", () => {
     const key = chunkKey("Read 7 pages");
     const input = profile({
