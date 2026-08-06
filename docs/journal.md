@@ -3,6 +3,65 @@
 各セッションの最後に `/handoff` で追記する。新しいものが上。
 このファイルがセッション間の唯一の状態。次のセッションはここから読み始める。
 
+## 2026-08-05 (2)
+
+- 終えたこと: T1/T2/T3 完了。engine の中核(分割・地形・学習)が全部実装済み、
+  テスト63件全緑、`it.todo` ゼロ
+- 次にやること: T4(語彙頻度表)と T5(apps/web 足場)。依存なしで並列可
+- 未解決の判断:
+  - 語彙頻度表のデータソースとライセンス(T4)
+  - `NOVEL_TERM_ZIPF_THRESHOLD = 3` は初期値、較正余地あり
+  - lexical と discourse が未知語で相関する(較正時に重みを独立に解釈できない)
+  - λ に敏感なテストがあり、較正時は境界F1を正とする
+  - `atoms.ts` の `Intl.Segmenter` がホイストされていない
+- 詰まった点/学び:
+  - Codex app が長い日本語メッセージで `agent loop died unexpectedly` を頻発。
+    監督スレッドを2度失った。**状態をリポジトリに置いていたため作業は無傷**。
+    短いメッセージに分ける、監督を経由せず実行スレッドへ直接送る、で回避できる
+  - 学習の核は「テストが通っても静かに間違う」箇所が多い。
+    打ち切り観測、時間順の帰属、目的変数リーク——3つとも実装は自然に見えて誤っていた
+
+## 2026-08-05
+
+- 終えたこと: Phase 0 合格(git init `99865b3`、pnpm install、lint/test/build すべて緑)。
+  監督スレッドによる運用を開始
+- 次にやること: `T3 profile` の agent loop が復旧後、同じスレッドを Terra + xhigh で resume し、時系列バグを修復して再検証する
+- 未解決の判断:
+  - 語彙頻度表のライセンス(T4)
+  - 日本語活用語幹の atom 結合例外
+  - `atoms.ts` の `japaneseSegments` が呼び出しごとに `Intl.Segmenter` を生成している。
+    長文で無視できないコストになるため、後のタスクでインスタンスをホイストする
+  - `segment.ts` の同点判定が `Number.EPSILON` の絶対比較で、コストが大きいと
+    「同点ならチャンク数が少ない方」の意図が働かない
+  - `isNovelTerm` を頻度ベースにしたことで、未知語が lexical (1.0に張り付く) と
+    discourse (初出専門語) の両方を押し上げる。仕様上は別の特徴量だが駆動要因が
+    共通なので相関する。T3 の層2で重みを学習する際、この2つの重みは独立に
+    解釈できないため、較正時に注意する
+  - `NOVEL_TERM_ZIPF_THRESHOLD = 3` は初期値。実測データで較正の余地あり
+  - T3 の `updateProfile(profile, events)` は、現行 `ReadEvent` だけでは
+    `Chunk.key`、`TerrainPoint.t0`、`ChunkFeatures` を復元できない。
+    人間判断で `chunks: readonly Chunk[]` と `terrain: readonly TerrainPoint[]` を
+    第3・第4引数として渡す方式を採用した。既存型を再利用し、新しいタプル型は作らない。
+    `ReadEvent` はログ形式を特徴量変更から切り離すため変更しない
+  - `ewmaTime` の観測は打ち切りデータとして扱う。ノーブレーキは必要時間が
+    `plannedMs` 以下という上界観測なので下げる方向にのみ、ブレーキは必要時間が
+    `plannedMs` より大きいという下界観測なので上げる方向にのみ更新する。
+    対称平均にすると、速度上昇で短くなった `plannedMs` を「簡単になった」と誤認し、
+    さらに速度を上げる自己強化ループになるため禁止する
+  - T3 初回実装は brake/blame を `chunkIndex` に集約しており、同じ index の再表示時に
+    1件の brake が全 shown 出現へ重複適用される。1回で複数段降格・EWMA複数更新・
+    SGDクレジット過大計上になるため、event配列上の shown 出現へ時系列で帰属させる必要がある
+  - 修復2回目を同じ `T3 profile` へ Terra + xhigh で送ろうとしたが、Codex app が
+    `failed to update thread settings: internal error; agent loop died unexpectedly` を2回返し、
+    新しい修復ターンは開始されなかった。スレッドとブランチを保持して復旧待ち
+  - `segment` の期待チャンク分割をハードコードしたテストは `cost.ts` の `LAMBDA` に敏感。
+    特に「だけでなく」は1チャンクと2チャンクのコスト差が 6.5 対 6.6 で、
+    `formulaBonus` がなければ逆転する。今後ゴールドデータで λ を較正する際の正解は
+    テスト期待値ではなく境界F1なので、期待値を較正後の分割に合わせて更新する。
+    ただし「Infinity で切らない」「定型表現が保たれる」等の不変条件は緩めない
+- 詰まった点/学び: Windows で corepack が EPERM、Codex 同梱 pnpm 11.x と指定版 9.12.0 の
+  PATH 混在で lint が起動失敗。**AGENTS.md の「環境メモ」に固定した**ので次スレッドは踏まない
+
 ## 2026-08-04 (2)
 
 - 終えたこと:

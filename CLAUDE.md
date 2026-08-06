@@ -34,6 +34,25 @@ pnpm build
 
 **完了の定義: `pnpm lint` と `pnpm test` が両方緑であること。** 片方だけでは完了ではない。
 
+### 環境メモ(Windows)
+
+- Corepack のシステム配置先は ACL により `EPERM` になる。
+  `corepack enable --install-directory <一時ディレクトリ>` で shim を作って回避する
+- Codex 同梱の pnpm 11.x と本プロジェクト指定の 9.12.0 が PATH で混在すると
+  lint が起動に失敗する。**PATH を 9.12.0 側に固定してから実行すること**
+- コマンドが落ちたら、まずコードを疑う前に `pnpm --version` が 9.12.0 かを確認する
+- `pnpm` が PATH にない場合の恒久設定(PowerShell、一度だけ):
+
+```powershell
+$dir = "$env:LOCALAPPDATA\pnpm-shim"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+corepack enable --install-directory $dir
+corepack prepare pnpm@9.12.0 --activate
+[Environment]::SetEnvironmentVariable("Path", "$dir;" + [Environment]::GetEnvironmentVariable("Path","User"), "User")
+```
+
+  設定後はターミナルを開き直す。単発なら `npx pnpm@9.12.0 <script>` でもよい
+
 ## 絶対に守ること
 
 1. `packages/engine` は依存ゼロ・DOM非依存・データ非同梱の純TypeScript。
@@ -46,6 +65,10 @@ pnpm build
 6. 入力は `pointerdown` で反応する(`click` / `pointerup` を待たない)
 7. 色は3つまで(背景・本文・アクセント1色)
 8. ブレーキを失敗として表現しない(減点・エラー色・「遅い」という語を出さない)
+9. **日英両対応。** テキストを扱う engine の変更には、**日本語と英語の両方のテスト**を書く。
+   日本語は文節・助詞・字種の扱いが英語と根本的に別物であり、英語だけ緑でも
+   日本語側にバグが残る。Latin 文字が混在する日本語(「PWAを使う」等)も必ず含める。
+   言語はチャンクの中身から推測せず、`lang` 引数で明示的に受け取る
 
 ## 作業の進め方
 

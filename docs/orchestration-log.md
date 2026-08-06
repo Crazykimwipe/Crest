@@ -15,3 +15,66 @@
 - test: `27 passed | 15 todo`
 - build: 緑
 - 判定: Phase 0 合格。T1 は未着手
+
+## T1 segment
+
+- スレッド: `T1 segment` (`019fd124-5ebb-79f3-bc8f-47c21efacf98`, archived) / 修復(resume): 1回
+- モデル: Sol / 初回 effort xhigh / 修復 effort max
+- lint: 緑 / test: `38 passed, 10 todo` (統合後も再確認)
+- 変更: `packages/engine/src/segmenter/segment.ts`, `packages/engine/tests/segment.test.ts`
+- 判断: Infinity 連結 atom は物理結合せず DP 上の切断不能 group として扱う。formula token は言語別にモジュールキャッシュ
+- マージ: `feat/t1-segment` → `main` (`d1db630`)
+
+## T2 terrain
+
+- スレッド: `T2 terrain` (`019fd19c-7783-7d51-944c-1d9b327833f2`, archived) / 修復(resume): 1回
+- モデル: Terra / 初回 effort high / 修復 effort xhigh
+- lint: 緑 / test: `49 passed, 5 todo` (統合後も再確認)
+- 変更: `packages/engine/src/terrain/terrain.ts`, `packages/engine/tests/terrain.test.ts`
+- 判断: `lang` を明示して日英の長さ単位を分離。専門語判定は注入済み `FrequencyTable` と初期閾値 `3` を使用し、日本語否定の誤爆を抑制
+- マージ: `feat/t2-terrain` → `main` (`3d13ba2`)
+
+## T3 profile — HALT
+
+- スレッド: `T3 profile` (`019fd23e-61e5-79a0-8fd2-39a60ae4cd60`, unarchived) / 修復(resume): 0回
+- モデル: Terra / effort high
+- 状態: `QUESTION:` により実装前停止。機能コード・テスト・コミットなし
+- 理由: 現行 `ReadEvent.chunk_shown` は `chunkIndex`, `plannedMs`, `speed` のみで、更新対象の `Chunk.key`、`t0`、`ChunkFeatures` を一意に復元できない
+- 選択肢: (A) `updateProfile` に `{ key, t0, features }` のセッションチャンク列を第3引数で渡す、(B) 同情報を `chunk_shown` に持たせる、(C) 別の既存マッピングを明示的に渡す
+- 推奨: A。イベントログを肥大化させず、必要なセッション文脈を明示的かつ純粋に注入できる
+- 保持: `feat/t3-profile` は未マージ、スレッドは未アーカイブ
+- 再開判断: 人間が A を採用。新型は作らず、既存 `Chunk[]` と `TerrainPoint[]` を第3・第4引数で注入し、`ReadEvent` は変更しない
+- 学習判断: `plannedMs` は打ち切り観測として、ノーブレーキでは下向きのみ、ブレーキでは上向きのみ EWMA を更新する。Terra + high のまま resume 1回目へ
+- 監督ゲート: 初回実装 `7dea501` は lint/test/build 緑、範囲・依存・規約も合格したが、同一 index 再表示時に1 brake を全出現へ適用して複数段降格・SGD過大計上する時系列バグを検出
+- 修復2回目: brake を直前の shown 出現へ結び付け、責任配分を shown の時系列で計算するよう Terra + xhigh で resume
+- HALT: 同じスレッドへの修復2回目は Codex app の `agent loop died unexpectedly` によりターンを開始できなかった。設定付き再送も同じ内部エラー。`7dea501` は未マージ、スレッドは未アーカイブで保持
+
+## T3 profile — 完了
+
+- スレッド: `T3 profile` / 修復(resume): 2回
+- モデル: Terra / effort high〜xhigh
+- コミット: `7dea501` → `95ceecc`(時系列バグ修正) → `42b6bcf`(リーク修正)
+- lint: 緑 / test: `63 tests` 全緑 / **todo: 0**
+- 変更: `packages/engine/src/model/profile.ts`, `packages/engine/tests/model.test.ts`
+- 判断:
+  - `updateProfile(profile, events, chunks, terrain)`。`ReadEvent` は変更しない
+    (t0 と features はモデルの出力でありイベントではないため)
+  - `plannedMs` は打ち切り観測。ノーブレーキは上界(下げる方向のみ)、
+    ブレーキは下界(上げる方向のみ)で非対称に EWMA を更新する
+  - ブレーキの帰属と責任配分は chunkIndex ではなく**表示イベントの時間順(seq)**で行う。
+    同じチャンクの複数回表示は独立した観測
+  - SGD の予測確率は、その表示の EWMA を更新する**前**の値で計算する(目的変数リーク回避)
+  - 1つの表示に対する複数回のブレーキでも降格は1段
+- 運用上の問題: Codex app の `agent loop died unexpectedly` が頻発。
+  長い日本語メッセージの投入時に集中。監督スレッドを2度失い、最終的に
+  人間が手動でマージした。**リポジトリを状態にした設計により、
+  スレッドを失っても作業は一切失われなかった。**
+
+---
+
+## engine 中核の完了
+
+M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
+`packages/engine` の `it.todo` はゼロになり、63件すべてが実テスト。
+
+次は T4(語彙頻度表)と T5(apps/web 足場)。両者は依存がなく並列可能。
