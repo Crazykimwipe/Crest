@@ -88,17 +88,24 @@ T0(c) = T_MIN + T_PER_UNIT·len(c) · (1 + Σk wk·fk(c))
 
 ---
 
-## T4. 語彙頻度表の生成スクリプト
+## T4. 2層の語彙頻度表
 
-**触るファイル**: `tools/freq/`(新規)、`apps/web` から読む形にする
-**前提**: T2 完了(インターフェースが確定してから)
+**触るファイル**: `tools/freq/`、`apps/web/src/frequency/`
+**前提**: T2 完了(`FrequencyTable` インターフェースが確定してから)
 
-- 日英それぞれ上位 20,000 語の Zipf 頻度表を生成するスクリプトを `tools/freq/` に置く
-- 出力形式は `word\tzipf×10` の改行区切りテキスト(gzip 後で 80KB 程度を目標)
-- `FrequencyTable` 実装(パーサ + `Map` 参照)は `apps/web` 側に置く。engine には入れない
-- データソースは wordfreq / SUBTLEX など。ライセンスを `tools/freq/README.md` に明記すること
+apps/web 側に `FrequencyTable` の実装を2層で作る。
 
-**判断が要る点**: データソースのライセンスが再配布可能か。不明な場合は**実装せずに報告する**。
+1. **種リスト**: 日英それぞれ上位数千語の静的リスト。コールドスタート用
+2. **蓄積層**: ユーザーが読んだ文章の語頻度を端末に蓄積し、種リストに上書きする。
+   十分な出現数(初期値20回以上)がある語は蓄積側の値を優先する
+
+- `zipf()` は両層を合成して返す。engine 側のインターフェースは変更しない
+- 蓄積層のデータは他の個人モデルと同じくエクスポート/インポート対象に含める
+- 種リストの候補は `hermitdave/FrequencyWords` (`ja_50k` / `en_50k`)
+- **採用前に LICENSE と README を実際に読み、処理済みデータの再配布が
+  明示的に許可されているか確認すること。** 曖昧なら実装せずHALTして報告する
+- 確認結果は `tools/freq/README.md` に出典とライセンスを明記して記録する
+- 日英両方をテストし、Latin文字が混在する日本語も含める(AGENTS.md 規約9)
 
 ---
 
@@ -117,7 +124,7 @@ apps/web/src/
 ```
 
 この PR では **画面は空でよい**。ビルドが通り、`@crest/engine` を import して
-`toAtoms` が呼べることをテストで確認するところまで。PWA manifest と
+`segment` が呼べることをテストで確認するところまで。PWA manifest と
 Service Worker(オフライン)もこの PR に含める。
 
 **完了の定義**: `pnpm build` が通り、`apps/web` の最小テストが緑。

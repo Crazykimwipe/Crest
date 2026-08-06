@@ -107,3 +107,13 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
   現候補の `word<TAB>zipf` + 別READMEで要件を満たすかは監督判断できない
 - 必要な判断: wordfreq由来データの配布方式を続けるか、別の再配布可能ソースへ替えるか
 - 保持: 分離ワークツリーとスレッドは未マージ・未アーカイブ
+
+## T4/T5 HALT 判断の解決
+
+- T4: wordfreq変換案を撤回。日英の静的種リストと端末内の読書語頻度を合成する
+  2層 `FrequencyTable` へ仕様変更。hermitdave/FrequencyWords は実装前に
+  LICENSE/READMEを読み、処理済みデータの再配布が明示許可される場合だけ採用する
+- T5: `toAtoms` は内部実装のまま公開しない。完了条件を `@crest/engine` の公開
+  `segment` importテストへ変更する
+- 前提修復: apps/webが使用するengine公開APIを独立コミットで整理し、lint/test後に
+  同じT4/T5スレッドをresumeする
