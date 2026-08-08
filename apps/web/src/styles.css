@@ -2,21 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  色は3つまで(背景・本文・アクセント1色)。design-spec §7.2。
+  ダークが既定。ライトはここに定義する3色セットを別途持つのみで、4色目は足さない。
+*/
 :root {
-  background: #0B0D10;
-  color: #F3F0E8;
+  --crest-bg: #0B0D10;
+  --crest-text: #F3F0E8;
+  --crest-accent: #D89A3D;
+
+  background: var(--crest-bg);
+  color: var(--crest-text);
   font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif;
+}
+
+:root[data-theme="light"] {
+  --crest-bg: #F6F3EA;
+  --crest-text: #17140F;
+  --crest-accent: #9A5B12;
 }
 
 body {
   margin: 0;
+  background: var(--crest-bg);
 }
 
 button,
 input,
 textarea {
   font: inherit;
+  color: inherit;
 }
+
+/* --- 読書画面 --- */
 
 .reader-shell {
   min-height: 100vh;
@@ -24,12 +42,12 @@ textarea {
   grid-template-rows: auto 1fr auto;
   box-sizing: border-box;
   padding: clamp(1.25rem, 4vw, 3rem);
-  background: #0B0D10;
-  color: #F3F0E8;
+  background: var(--crest-bg);
+  color: var(--crest-text);
 }
 
 .reader-heading {
-  color: #D89A3D;
+  color: var(--crest-accent);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.22em;
@@ -49,7 +67,7 @@ textarea {
 }
 
 .reader-viewport:focus-visible {
-  outline: 1px solid #D89A3D;
+  outline: 1px solid var(--crest-accent);
   outline-offset: 0.5rem;
 }
 
@@ -73,12 +91,125 @@ textarea {
   will-change: opacity;
 }
 
+.reader-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
 .reader-instruction {
   margin: 0;
-  color: #D89A3D;
+  color: var(--crest-accent);
   text-align: center;
   font-size: 0.78rem;
   letter-spacing: 0.04em;
+}
+
+.reader-back {
+  background: none;
+  border: none;
+  color: var(--crest-text);
+  opacity: 0.55;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  padding: 0.5rem;
+}
+
+.reader-back:hover,
+.reader-back:focus-visible {
+  opacity: 1;
+}
+
+/* --- ホーム画面 --- */
+
+.home-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  background: var(--crest-bg);
+  color: var(--crest-text);
+  gap: clamp(1.5rem, 4vh, 3rem);
+}
+
+.home-heading {
+  color: var(--crest-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  justify-self: center;
+}
+
+.theme-toggle {
+  justify-self: end;
+  background: none;
+  border: 1px solid var(--crest-accent);
+  color: var(--crest-accent);
+  border-radius: 999px;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  opacity: 0.8;
+}
+
+.home-form {
+  width: min(40rem, 100%);
+  justify-self: center;
+  align-self: center;
+  display: grid;
+  gap: 1rem;
+}
+
+.home-textarea {
+  width: 100%;
+  min-height: 14rem;
+  box-sizing: border-box;
+  resize: vertical;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--crest-text) 25%, transparent);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+
+.home-textarea:focus-visible {
+  outline: 1px solid var(--crest-accent);
+  outline-offset: 2px;
+}
+
+.home-submit {
+  justify-self: center;
+  min-width: 10rem;
+  background: var(--crest-accent);
+  color: var(--crest-bg);
+  border: none;
+  border-radius: 999px;
+  padding: 0.85rem 2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.home-error {
+  margin: 0;
+  text-align: center;
+  color: var(--crest-text);
+  opacity: 0.75;
+  font-size: 0.85rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
