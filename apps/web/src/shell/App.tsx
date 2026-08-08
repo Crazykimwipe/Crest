@@ -1,38 +1,53 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { updateProfile } from "@crest/engine";
+import type { Chunk, ReadEvent, TerrainPoint, UserProfile } from "@crest/engine";
 import { bindReaderInput } from "../reader/input.js";
 import { createReaderLoop } from "../reader/loop.js";
 import type { ReaderChunk, ReaderFrameDriver, ReaderLoop } from "../reader/loop.js";
 import { createDomReaderRenderer } from "../reader/renderer.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
-import { createDefaultProfile } from "../profile/defaultProfile.js";
+import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
+import { loadFrequency, saveFrequency } from "../frequency/storage.js";
+import type { FrequencyExport } from "../frequency/table.js";
 import { detectLang } from "./detectLang.js";
 import { applyTheme, resolveInitialTheme, toggleTheme } from "./theme.js";
 import type { Theme } from "./theme.js";
+import { ResultScreen } from "./ResultScreen.js";
 
 interface Session {
   textId: string;
   lang: "ja" | "en";
-  chunks: readonly ReaderChunk[];
+  readerChunks: readonly ReaderChunk[];
+  chunks: readonly Chunk[];
+  terrain: readonly TerrainPoint[];
+}
+
+interface Result {
+  terrain: readonly TerrainPoint[];
+  events: readonly ReadEvent[];
+  automatizedCount: number;
 }
 
 const THEME_STORAGE_KEY = "crest:theme";
 
-/** React はホーム画面の状態とマウント/破棄のみを持つ。読書ループの中身には触らない。 */
+/** React はホーム/結果の状態とマウント・破棄のみを持つ。読書ループの中身には触らない。 */
 export function App(): JSX.Element {
   const interactionRoot = useRef<HTMLElement>(null);
   const readerRoot = useRef<HTMLDivElement>(null);
   const workerRef = useRef<Worker | null>(null);
+  const profileRef = useRef<UserProfile | null>(null);
+  const frequencyRef = useRef<FrequencyExport | undefined>(undefined);
 
   const [theme, setTheme] = useState<Theme>("dark");
   const [text, setText] = useState("");
   const [langChoice, setLangChoice] = useState<"auto" | "ja" | "en">("auto");
   const [session, setSession] = useState<Session | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // テーマとワーカーはアプリの寿命だけ生きる。セッション(読書中かどうか)とは独立。
   useEffect(() => {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
     const prefersLight = matchMedia("(prefers-color-scheme: light)").matches;
@@ -40,6 +55,7 @@ export function App(): JSX.Element {
     setTheme(initial);
     applyTheme(document.documentElement, initial);
 
+    frequencyRef.current = loadFrequency(localStorage);
     workerRef.current = createEngineWorker();
     return () => {
       workerRef.current?.terminate();
@@ -54,6 +70,30 @@ export function App(): JSX.Element {
     const inputTarget = interactionRoot.current;
     if (surface === null || inputTarget === null) return;
 
+    let learned = false;
+    /**
+     * 学習ループを閉じる唯一の場所。読み切っても中断しても一度だけ走る。
+     * ここで updateProfile を呼ばないと、アプリは何も覚えないまま終わる。
+     */
+    const learn = (events: readonly ReadEvent[]): void => {
+      if (learned) return;
+      learned = true;
+      const current = profileRef.current;
+      if (current === null) return;
+
+      const next = updateProfile(current, events, session.chunks, session.terrain);
+      profileRef.current = next;
+      saveProfile(localStorage, next);
+      if (frequencyRef.current !== undefined) {
+        saveFrequency(localStorage, frequencyRef.current);
+      }
+      setResult({
+        terrain: session.terrain,
+        events: [...events],
+        automatizedCount: countAutomatized(next),
+      });
+    };
+
     const renderer = createDomReaderRenderer(surface);
     const frameDriver: ReaderFrameDriver = {
       request: (callback) => requestAnimationFrame(callback),
@@ -62,9 +102,10 @@ export function App(): JSX.Element {
     const loop: ReaderLoop = createReaderLoop({
       textId: session.textId,
       lang: session.lang,
-      chunks: session.chunks,
+      chunks: session.readerChunks,
       startSpeed: 1,
       reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      onFinish: learn,
     }, renderer, frameDriver);
     const input = bindReaderInput(inputTarget, loop, {
       now: () => performance.now(),
@@ -79,6 +120,8 @@ export function App(): JSX.Element {
     loop.start(performance.now());
 
     return () => {
+      // 中断(戻る)でも学習を取りこぼさない。onFinish 済みなら learned で弾かれる。
+      learn(loop.events);
       input.destroy();
       loop.destroy();
     };
@@ -104,22 +147,34 @@ export function App(): JSX.Element {
     setError(null);
     setIsPreparing(true);
     const lang = langChoice === "auto" ? detectLang(trimmed) : langChoice;
-    requestPreparedChunks(worker, { text: trimmed, lang, profile: createDefaultProfile(lang) })
-      .then((chunks) => {
-        if (chunks.length === 0) {
+    const profile = loadProfile(localStorage, lang);
+    profileRef.current = profile;
+
+    requestPreparedChunks(worker, {
+      text: trimmed,
+      lang,
+      profile,
+      ...(frequencyRef.current === undefined ? {} : { frequency: frequencyRef.current }),
+    })
+      .then((prepared) => {
+        frequencyRef.current = prepared.frequency;
+        if (prepared.readerChunks.length === 0) {
           setError("この文章からは読める単位を見つけられませんでした。");
           return;
         }
-        setSession({ textId: `session-${Date.now()}`, lang, chunks });
+        setResult(null);
+        setSession({
+          textId: `session-${Date.now()}`,
+          lang,
+          readerChunks: prepared.readerChunks,
+          chunks: prepared.chunks,
+          terrain: prepared.terrain,
+        });
       })
       .catch(() => {
         setError("読み込みに失敗しました。もう一度試してください。");
       })
       .finally(() => setIsPreparing(false));
-  };
-
-  const handleBackToHome = (): void => {
-    setSession(null);
   };
 
   if (session !== null) {
@@ -138,13 +193,24 @@ export function App(): JSX.Element {
           <button
             type="button"
             className="reader-back"
-            onClick={handleBackToHome}
+            onClick={() => setSession(null)}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            戻る
+            終える
           </button>
         </div>
       </main>
+    );
+  }
+
+  if (result !== null) {
+    return (
+      <ResultScreen
+        terrain={result.terrain}
+        events={result.events}
+        automatizedCount={result.automatizedCount}
+        onBack={() => setResult(null)}
+      />
     );
   }
 

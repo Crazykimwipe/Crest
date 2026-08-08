@@ -46,13 +46,30 @@ describe("requestPreparedChunks", () => {
     ]);
   });
 
-  it("resolves with the chunks from the response message", async () => {
+  it("resolves with the whole prepared session from the response message", async () => {
     const port = new FakePort();
     const promise = requestPreparedChunks(port, { text: "hi", lang: "en", profile: createDefaultProfile("en") });
+    const payload = {
+      type: "prepared",
+      readerChunks: [{ text: "hi", plannedMs: 300, startsClause: true }],
+      chunks: [{ text: "hi", start: 0, atoms: [], key: "hi", rightBreakCost: 0 }],
+      terrain: [{
+        chunkIndex: 0,
+        t0: 300,
+        features: { lexical: 0, syntactic: 0, surprisal: 0, information: 0, discourse: 0 },
+        hasUnknownWord: false,
+      }],
+      frequency: { version: 1, counts: {}, totalTokens: 0 },
+    };
 
-    port.emitMessage({ type: "prepared", chunks: [{ text: "hi", plannedMs: 300, startsClause: true }] });
+    port.emitMessage(payload);
 
-    await expect(promise).resolves.toEqual([{ text: "hi", plannedMs: 300, startsClause: true }]);
+    await expect(promise).resolves.toEqual({
+      readerChunks: payload.readerChunks,
+      chunks: payload.chunks,
+      terrain: payload.terrain,
+      frequency: payload.frequency,
+    });
   });
 
   it("rejects when the worker reports an error", async () => {
@@ -67,10 +84,10 @@ describe("requestPreparedChunks", () => {
   it("removes its listeners after settling", async () => {
     const port = new FakePort();
     const promise = requestPreparedChunks(port, { text: "hi", lang: "en", profile: createDefaultProfile("en") });
-    port.emitMessage({ type: "prepared", chunks: [] });
+    port.emitMessage({ type: "prepared", readerChunks: [], chunks: [], terrain: [], frequency: { version: 1, counts: {}, totalTokens: 0 } });
     await promise;
 
     // a second, stray message must not throw or be observable anywhere
-    expect(() => port.emitMessage({ type: "prepared", chunks: [] })).not.toThrow();
+    expect(() => port.emitMessage({ type: "prepared", readerChunks: [], chunks: [], terrain: [], frequency: { version: 1, counts: {}, totalTokens: 0 } })).not.toThrow();
   });
 });

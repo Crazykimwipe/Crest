@@ -249,3 +249,97 @@ textarea {
     transition: none;
   }
 }
+
+/* --- 読了画面 --- */
+
+.result-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  background: var(--crest-bg);
+  color: var(--crest-text);
+  gap: clamp(1.5rem, 4vh, 3rem);
+}
+
+.result-heading {
+  color: var(--crest-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+.result-body {
+  width: min(48rem, 100%);
+  justify-self: center;
+  align-self: center;
+  display: grid;
+  gap: 1.25rem;
+}
+
+.result-terrain {
+  width: 100%;
+  height: clamp(6rem, 16vh, 9rem);
+  display: block;
+  overflow: visible;
+}
+
+.result-terrain-area {
+  fill: color-mix(in srgb, var(--crest-accent) 16%, transparent);
+}
+
+.result-terrain-line {
+  fill: none;
+  stroke: var(--crest-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.result-terrain-brake {
+  fill: var(--crest-text);
+}
+
+.result-legend {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  opacity: 0.6;
+}
+
+.result-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: 1rem;
+  text-align: center;
+}
+
+.result-stats div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.result-stats dt {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  opacity: 0.55;
+}
+
+.result-stats dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-back {
+  justify-self: center;
+  background: none;
+  border: 1px solid var(--crest-accent);
+  color: var(--crest-accent);
+  border-radius: 999px;
+  padding: 0.6rem 1.8rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}

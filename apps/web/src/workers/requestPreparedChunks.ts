@@ -1,5 +1,6 @@
-import type { UserProfile } from "@crest/engine";
+import type { Chunk, TerrainPoint, UserProfile } from "@crest/engine";
 import type { ReaderChunk } from "../reader/loop.js";
+import type { FrequencyExport } from "../frequency/table.js";
 import type { PrepareRequest, PreparedResponse } from "./engine.worker.js";
 
 /**
@@ -14,14 +15,27 @@ export interface MessagePort {
   removeEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
 }
 
+export interface PreparedSession {
+  readerChunks: ReaderChunk[];
+  chunks: Chunk[];
+  terrain: TerrainPoint[];
+  frequency: FrequencyExport;
+}
+
 export function requestPreparedChunks(
   port: MessagePort,
-  request: { text: string; lang: "ja" | "en"; profile: UserProfile },
-): Promise<ReaderChunk[]> {
+  request: {
+    text: string;
+    lang: "ja" | "en";
+    profile: UserProfile;
+    frequency?: FrequencyExport;
+  },
+): Promise<PreparedSession> {
   return new Promise((resolve, reject) => {
     const onMessage = (event: MessageEvent<PreparedResponse>): void => {
       cleanup();
-      resolve(event.data.chunks);
+      const { readerChunks, chunks, terrain, frequency } = event.data;
+      resolve({ readerChunks, chunks, terrain, frequency });
     };
     const onError = (event: ErrorEvent): void => {
       cleanup();

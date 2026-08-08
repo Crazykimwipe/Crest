@@ -30,6 +30,8 @@ export interface ReaderLoopOptions {
   startSpeed: number;
   calibrationChunks?: number;
   reducedMotion: boolean;
+  /** 読み切った/中断した瞬間に一度だけ呼ばれる。学習と結果表示のフック。 */
+  onFinish?: (events: readonly ReadEvent[]) => void;
 }
 
 export interface ReaderLoop {
@@ -135,6 +137,7 @@ export function createReaderLoop(
     state = "finished";
     events.push({ t: now, type: "session_end", chunkIndex: index });
     renderer.render(index, 1, state);
+    options.onFinish?.(events);
   };
 
   const runAutomaticAcceleration = (now: number): void => {
