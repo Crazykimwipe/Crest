@@ -1,14 +1,19 @@
 import type { ReaderChunk, ReaderRenderer, ReaderState } from "./loop.js";
 
+/*
+  層の縦間隔はフォントサイズに比例させる。固定 rem にすると、
+  画面幅で伸びる font-size(clamp with vw)に行の高さが追いつき、
+  隣の層と重なる。--chunk-size は .reader-viewport で定義。
+*/
 const NORMAL_TRANSFORMS = [
-  "translate3d(0, -3.75rem, 0)",
+  "translate3d(0, calc(var(--chunk-size) * -1.85), 0)",
   "translate3d(0, 0, 0)",
-  "translate3d(0, 3.75rem, 0)",
+  "translate3d(0, calc(var(--chunk-size) * 1.85), 0)",
 ] as const;
 const HELD_TRANSFORMS = [
-  "translate3d(0, -5rem, 0)",
+  "translate3d(0, calc(var(--chunk-size) * -2.15), 0)",
   "translate3d(0, 0, 0)",
-  "translate3d(0, 5rem, 0)",
+  "translate3d(0, calc(var(--chunk-size) * 2.15), 0)",
 ] as const;
 const REDUCED_TRANSFORM = "translate3d(0, 0, 0)";
 const NORMAL_OPACITIES = ["0.2", "1", "0.2"] as const;

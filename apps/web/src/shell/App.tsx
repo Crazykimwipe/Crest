@@ -27,6 +27,7 @@ export function App(): JSX.Element {
 
   const [theme, setTheme] = useState<Theme>("dark");
   const [text, setText] = useState("");
+  const [langChoice, setLangChoice] = useState<"auto" | "ja" | "en">("auto");
   const [session, setSession] = useState<Session | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export function App(): JSX.Element {
 
     setError(null);
     setIsPreparing(true);
-    const lang = detectLang(trimmed);
+    const lang = langChoice === "auto" ? detectLang(trimmed) : langChoice;
     requestPreparedChunks(worker, { text: trimmed, lang, profile: createDefaultProfile(lang) })
       .then((chunks) => {
         if (chunks.length === 0) {
@@ -166,6 +167,19 @@ export function App(): JSX.Element {
           placeholder="ここに文章を貼り付ける"
           aria-label="読む文章"
         />
+        <div className="home-lang" role="group" aria-label="言語">
+          {(["auto", "ja", "en"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="home-lang-option"
+              aria-pressed={langChoice === value}
+              onClick={() => setLangChoice(value)}
+            >
+              {value === "auto" ? "自動" : value === "ja" ? "日本語" : "English"}
+            </button>
+          ))}
+        </div>
         <button type="submit" className="home-submit" disabled={isPreparing}>
           {isPreparing ? "準備中…" : "読む"}
         </button>
