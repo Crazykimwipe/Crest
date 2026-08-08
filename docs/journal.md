@@ -21,6 +21,29 @@
   自動加速を実装。mainで lint/test/build 緑（engine 63件 + web 21件）
 - 未検証: iPhone Safari実機での60fps・手触り計測は仕様どおり別の手動確認
 
+## 2026-08-08
+
+- 終えたこと: T6 完了に続き、T6b(ホーム画面の入力配線+ライトモード)を
+  Claude が直接実装・検証・コミット(`68997b3`)。Codex を経由せず、
+  スクラッチコピーで lint/test/build を全緑確認してから本体へ反映
+- 次にやること: 実機で触って手触りを評価(速度・ブレーキ・3層の見え方・配色)。
+  必要なら .claude/agents/reader-feel.md(Fable)で微調整。
+  その後 T7(地形の描画)
+- 未解決の判断:
+  - UserProfile と個人頻度カウントの永続化方式(localStorage vs idb-keyval)。
+    T6b では意図的に先送り、次のセッションで毎回既定値から始まる
+  - defaultProfile の weights=1.0(全特徴量均等)は根拠のない初期値。
+    T3 の SGD が学習で動かしていく前提
+  - .git に Windows マウント越しの stale lock が複数残っている。
+    rm では削除できないが mv では退避できる。git 操作自体は動くが、
+    Windows 側での掃除(Remove-Item -Force)を推奨
+- 詰まった点/学び:
+  - Codex app が長い日本語メッセージ・複雑な往復で不安定になる場面が続いたため、
+    今回は Claude が実装からコミットまで一気通貫で行った。
+    こういう切り替えも運用の選択肢として有効
+  - このマウントは unlink が EPERM でも rename は通ることがある。
+    stale lock に当たったら rm ではなく mv を先に試す
+
 ## 2026-08-05 (2)
 
 - 終えたこと: T1/T2/T3 完了。engine の中核(分割・地形・学習)が全部実装済み、

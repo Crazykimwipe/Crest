@@ -200,3 +200,38 @@ M1 の engine 3タスク(T1 segment / T2 terrain / T3 profile)が完了。
 - ブラウザ: fresh originでdesktop・375px、3 span、ブレーキopacity、overflowなし、
   console warning/errorなしを確認。iPhone Safari実機60fpsは別途手動確認
 - コミット: `1785540` / マージ: `feat/t6-reader` → `main` (`b1df19d`)
+
+## T6b ホーム入力配線 + ライトモード — 完了(Claude 直接実装)
+
+- 実装者: Claude(Codex を経由せず、リポジトリを直接編集)
+- コミット: `68997b3`(main に直接、ブランチなし)
+- 検証: /tmp 上のスクラッチコピーで `pnpm install / lint / test / build` を実行し
+  全緑を確認してからマウント先の実リポジトリへコミット
+  (このリポジトリの `.git` に Windows マウント越しの stale lock があり、
+  直接そこで install するとファイルロックエラーになるため)
+- 変更:
+  - `apps/web/src/shell/App.tsx`: ホーム画面(テキストエリア+読むボタンのみ)と
+    読書画面を状態で切り替え。Worker を初回マウントで1つだけ生成し使い回す
+  - `apps/web/src/workers/engine.worker.ts`: 未使用だった scaffold を実装に置換。
+    `segment` → `buildTerrain` を Worker 内で実行。FrequencyTable は
+    postMessage で構造化複製できないため Worker 内で構築する
+  - `apps/web/src/reader/toReaderChunks.ts`: Chunk[]/TerrainPoint[] を
+    ReaderChunk[] へ変換する純関数。`startsClause` は `rightBreakCost` から導出
+  - `apps/web/src/workers/requestPreparedChunks.ts`: postMessage を Promise に
+    包む。具体的な DOM Worker ではなく MessagePort インターフェースを受け取り、
+    フェイクオブジェクトでテスト可能にした
+  - `apps/web/src/shell/theme.ts`: ライト/ダークの決定・切り替え・適用。
+    3色制約を両テーマで維持。既定はダーク、選択は localStorage に保存
+  - `apps/web/src/shell/detectLang.ts`: かな/漢字の有無による簡易言語判定
+  - `apps/web/src/profile/defaultProfile.ts`: 初回セッション用の既定
+    UserProfile(weights は根拠なく中立の 1.0、要判断として明記)
+- 見つけて直した実装中のバグ: 読書画面の「戻る」ボタンがジェスチャー面
+  (画面全体)の内側にあり、pointerdown がリーダーのブレーキ判定へ
+  バブリングしていた。`stopPropagation` で対処
+- 意図的に先送りしたこと: UserProfile と個人頻度カウントの永続化
+  (localStorage/idb-keyval への保存)。仕様書には元々「永続化は別タスク」と
+  明記していた
+- 依存パッケージの追加なし(package.json / pnpm-lock.yaml 差分なし)
+- 副作用: `.git` 内に stale lock ファイルが複数残った(mv では退避できるが
+  rm では削除できないマウント越しの制約による)。git 操作自体には影響しないが、
+  Windows 側で `Remove-Item .git\index.lock -Force` 等での掃除を推奨
