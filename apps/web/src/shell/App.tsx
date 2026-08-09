@@ -272,7 +272,9 @@ export function App(): JSX.Element {
           className={`reader-footer reader-chrome reader-chrome--bottom${readerChromeVisible ? "" : " reader-chrome--hidden"}`}
           aria-hidden={!readerChromeVisible}
         >
-          <p className="reader-instruction">押すとブレーキ · 長押しで文脈を開く</p>
+          <p className="reader-instruction">
+            押す: ブレーキ · 長押し: 文脈 · 上スワイプ / ↑キー: 加速
+          </p>
           <button
             type="button"
             className="reader-back"

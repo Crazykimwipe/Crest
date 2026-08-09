@@ -136,7 +136,7 @@ describe("createReaderLoop", () => {
     expect(loop.events.at(-1)).toEqual({ t: 980, type: "session_end", chunkIndex: 3 });
   });
 
-  it("uses only injected frame timestamps and accelerates after eight seconds", () => {
+  it("uses only injected frame timestamps and the fast staircase before a brake", () => {
     const frames = new ManualFrames();
     const renderer = new RecordingRenderer();
     const loop = createReaderLoop({
@@ -153,12 +153,71 @@ describe("createReaderLoop", () => {
     expect(frames.requests).toBe(1);
     expect(loop.events).toHaveLength(2);
 
-    frames.fire(57_999);
+    frames.fire(52_999);
     expect(loop.events.map((event) => event.type)).not.toContain("accel_step");
-    frames.fire(58_000);
+    frames.fire(53_000);
 
-    expect(loop.speed).toBeCloseTo(0.918);
-    expect(loop.events.at(-1)).toEqual({ t: 58_000, type: "accel_step", speed: loop.speed });
+    expect(loop.speed).toBeCloseTo(0.9 * STAIRCASE.fastAccelStep);
+    expect(loop.events.at(-1)).toEqual({ t: 53_000, type: "accel_step", speed: loop.speed });
+  });
+
+  it("uses the normal staircase after the first brake", () => {
+    const frames = new ManualFrames();
+    const renderer = new RecordingRenderer();
+    const loop = createReaderLoop({
+      textId: "post-brake-clock",
+      lang: "en",
+      chunks: [
+        { text: "A short brake chunk", plannedMs: 1000, startsClause: true },
+        { text: "A deliberately long chunk", plannedMs: 30_000 },
+      ],
+      startSpeed: 1,
+      calibrationChunks: 1,
+      reducedMotion: false,
+    }, renderer, frames);
+
+    loop.start(0);
+    loop.brake(100);
+    const brakedSpeed = loop.speed;
+    frames.fire(100 + STAIRCASE.fastAccelIntervalMs);
+    expect(loop.speed).toBeCloseTo(brakedSpeed);
+    frames.fire(100 + STAIRCASE.accelIntervalMs);
+
+    expect(loop.speed).toBeCloseTo(brakedSpeed * STAIRCASE.accelStep);
+    expect(loop.events.at(-1)).toEqual({
+      t: 100 + STAIRCASE.accelIntervalMs,
+      type: "accel_step",
+      speed: loop.speed,
+    });
+  });
+
+  it("replaces a provisional swipe brake with one explicit acceleration", () => {
+    const frames = new ManualFrames();
+    const renderer = new RecordingRenderer();
+    const loop = createReaderLoop({
+      textId: "swipe-acceleration",
+      lang: "en",
+      chunks: [{ text: "A deliberately long chunk", plannedMs: 30_000, startsClause: true }],
+      startSpeed: 1,
+      calibrationChunks: 1,
+      reducedMotion: false,
+    }, renderer, frames);
+
+    loop.start(0);
+    const prePressSpeed = loop.speed;
+    loop.brake(10);
+    loop.swipeAccelerate(80);
+
+    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.accelStep);
+    expect(loop.events.map((event) => event.type)).toEqual([
+      "session_start",
+      "chunk_shown",
+      "accel_step",
+    ]);
+    expect(loop.events.at(-1)).toEqual({ t: 80, type: "accel_step", speed: loop.speed });
+
+    frames.fire(80 + STAIRCASE.fastAccelIntervalMs);
+    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.accelStep * STAIRCASE.fastAccelStep);
   });
 
   it("applies holdStep to the pre-press speed instead of stacking brakeStep", () => {

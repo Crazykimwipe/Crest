@@ -44,6 +44,7 @@ export interface ReaderLoop {
   hold(now: number): void;
   resume(now: number): void;
   accelerate(now: number): void;
+  swipeAccelerate(now: number): void;
   finish(now: number): void;
   destroy(): void;
 }
@@ -87,6 +88,9 @@ export function createReaderLoop(
   let deadline = 0;
   let lastAccelAt = 0;
   let holdBaselineSpeed: number | null = null;
+  let hasBraked = false;
+  let brakeHadOccurredBefore = false;
+  let provisionalBrakeEventIndex: number | null = null;
   let warmupLeft = 0;
   let frameHandle: number | null = null;
   let destroyed = false;
@@ -122,6 +126,8 @@ export function createReaderLoop(
       if (shownCount >= calibrationChunks) state = "cruise";
     } else if (state === "braked") {
       state = "cruise";
+      holdBaselineSpeed = null;
+      provisionalBrakeEventIndex = null;
     }
     if (warmupLeft > 0) {
       warmupLeft -= 1;
@@ -142,9 +148,13 @@ export function createReaderLoop(
 
   const runAutomaticAcceleration = (now: number): void => {
     if (state !== "cruise" || warmupLeft > 0) return;
-    while (now - lastAccelAt >= STAIRCASE.accelIntervalMs && speed < STAIRCASE.maxMult) {
-      lastAccelAt += STAIRCASE.accelIntervalMs;
-      speed = clampSpeed(speed * STAIRCASE.accelStep);
+    const accelIntervalMs = hasBraked
+      ? STAIRCASE.accelIntervalMs
+      : STAIRCASE.fastAccelIntervalMs;
+    const accelStep = hasBraked ? STAIRCASE.accelStep : STAIRCASE.fastAccelStep;
+    while (now - lastAccelAt >= accelIntervalMs && speed < STAIRCASE.maxMult) {
+      lastAccelAt += accelIntervalMs;
+      speed = clampSpeed(speed * accelStep);
       deadline = shownAt + durationFor(index);
       events.push({ t: lastAccelAt, type: "accel_step", speed });
     }
@@ -208,10 +218,13 @@ export function createReaderLoop(
       assertFinite(now, "now");
       if (destroyed || state === "idle" || state === "held" || state === "finished") return;
       holdBaselineSpeed = speed;
+      brakeHadOccurredBefore = hasBraked;
+      hasBraked = true;
       speed = clampSpeed(speed * STAIRCASE.brakeStep);
       lastAccelAt = now;
       deadline = shownAt + durationFor(index);
       state = "braked";
+      provisionalBrakeEventIndex = events.length;
       events.push({ t: now, type: "brake", chunkIndex: index, speed });
       renderer.render(index, 0, state, speed);
     },
@@ -219,6 +232,7 @@ export function createReaderLoop(
       assertFinite(now, "now");
       if (destroyed || state === "idle" || state === "held" || state === "finished") return;
       holdBaselineSpeed ??= speed;
+      provisionalBrakeEventIndex = null;
       cancelFrame();
       state = "held";
       lastAccelAt = now;
@@ -231,6 +245,7 @@ export function createReaderLoop(
       events.push({ t: now, type: "hold_end", chunkIndex: index });
       speed = clampSpeed((holdBaselineSpeed ?? speed) * STAIRCASE.holdStep);
       holdBaselineSpeed = null;
+      provisionalBrakeEventIndex = null;
       warmupLeft = STAIRCASE.warmupChunks;
       lastAccelAt = now;
       state = "cruise";
@@ -241,10 +256,31 @@ export function createReaderLoop(
       assertFinite(now, "now");
       if (destroyed || state === "idle" || state === "held" || state === "finished") return;
       holdBaselineSpeed = null;
+      provisionalBrakeEventIndex = null;
       speed = clampSpeed(speed * STAIRCASE.accelStep);
       lastAccelAt = now;
       deadline = shownAt + durationFor(index);
       if (state === "braked") state = "cruise";
+      events.push({ t: now, type: "accel_step", speed });
+      renderer.render(index, 0, state, speed);
+    },
+    swipeAccelerate(now: number): void {
+      assertFinite(now, "now");
+      if (
+        destroyed
+        || state !== "braked"
+        || holdBaselineSpeed === null
+        || provisionalBrakeEventIndex === null
+      ) return;
+
+      speed = clampSpeed(holdBaselineSpeed * STAIRCASE.accelStep);
+      holdBaselineSpeed = null;
+      hasBraked = brakeHadOccurredBefore;
+      events.splice(provisionalBrakeEventIndex, 1);
+      provisionalBrakeEventIndex = null;
+      lastAccelAt = now;
+      deadline = shownAt + durationFor(index);
+      state = "cruise";
       events.push({ t: now, type: "accel_step", speed });
       renderer.render(index, 0, state, speed);
     },

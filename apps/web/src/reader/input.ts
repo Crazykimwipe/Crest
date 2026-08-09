@@ -3,6 +3,7 @@ export interface ReaderInputActions {
   hold(now: number): void;
   resume(now: number): void;
   accelerate(now: number): void;
+  swipeAccelerate(now: number): void;
 }
 
 export interface ReaderInputTiming {
@@ -17,6 +18,8 @@ export interface ReaderInputBinding {
 }
 
 const HOLD_DELAY_MS = 350;
+const SWIPE_ACCEL_DISTANCE_PX = 48;
+const SWIPE_VERTICAL_DOMINANCE = 1.25;
 
 export function bindReaderInput(
   target: EventTarget,
@@ -26,11 +29,15 @@ export function bindReaderInput(
   let timer: unknown = null;
   let pressing = false;
   let held = false;
+  let pointerStartX: number | null = null;
+  let pointerStartY: number | null = null;
 
-  const beginPress = (): void => {
+  const beginPress = (clientX: number | null = null, clientY: number | null = null): void => {
     if (pressing) return;
     pressing = true;
     held = false;
+    pointerStartX = clientX;
+    pointerStartY = clientY;
     actions.brake(timing.now());
     timing.vibrate?.(8);
     timer = timing.setTimer(() => {
@@ -52,9 +59,34 @@ export function bindReaderInput(
       held = false;
       actions.resume(timing.now());
     }
+    pointerStartX = null;
+    pointerStartY = null;
   };
 
-  const onPointerDown: EventListener = () => beginPress();
+  const onPointerDown: EventListener = (event) => {
+    const pointerEvent = event as PointerEvent;
+    const clientX = Number.isFinite(pointerEvent.clientX) ? pointerEvent.clientX : null;
+    const clientY = Number.isFinite(pointerEvent.clientY) ? pointerEvent.clientY : null;
+    beginPress(clientX, clientY);
+  };
+  const onPointerMove: EventListener = (event) => {
+    if (!pressing || held || pointerStartX === null || pointerStartY === null) return;
+    const pointerEvent = event as PointerEvent;
+    const deltaX = pointerEvent.clientX - pointerStartX;
+    const upwardDistance = pointerStartY - pointerEvent.clientY;
+    if (
+      upwardDistance < SWIPE_ACCEL_DISTANCE_PX
+      || upwardDistance < Math.abs(deltaX) * SWIPE_VERTICAL_DOMINANCE
+    ) return;
+
+    pointerEvent.preventDefault();
+    pressing = false;
+    if (timer !== null) timing.clearTimer(timer);
+    timer = null;
+    pointerStartX = null;
+    pointerStartY = null;
+    actions.swipeAccelerate(timing.now());
+  };
   const onPointerEnd: EventListener = () => endPress();
   const onKeyDown: EventListener = (event) => {
     const keyboardEvent = event as KeyboardEvent;
@@ -76,6 +108,7 @@ export function bindReaderInput(
   };
 
   target.addEventListener("pointerdown", onPointerDown);
+  target.addEventListener("pointermove", onPointerMove);
   target.addEventListener("pointerup", onPointerEnd);
   target.addEventListener("pointercancel", onPointerEnd);
   target.addEventListener("keydown", onKeyDown);
@@ -87,7 +120,10 @@ export function bindReaderInput(
       timer = null;
       pressing = false;
       held = false;
+      pointerStartX = null;
+      pointerStartY = null;
       target.removeEventListener("pointerdown", onPointerDown);
+      target.removeEventListener("pointermove", onPointerMove);
       target.removeEventListener("pointerup", onPointerEnd);
       target.removeEventListener("pointercancel", onPointerEnd);
       target.removeEventListener("keydown", onKeyDown);

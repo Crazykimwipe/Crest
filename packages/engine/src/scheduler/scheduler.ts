@@ -2,6 +2,8 @@ import type { ReadEvent, TerrainPoint } from "../types.js";
 
 /** 重み付き階段法のパラメータ (design-spec §4.2)。 */
 export const STAIRCASE = {
+  fastAccelIntervalMs: 3000,
+  fastAccelStep: 1.04,
   accelIntervalMs: 8000,
   accelStep: 1.02,
   brakeStep: 0.88,
@@ -48,6 +50,7 @@ export function createScheduler(terrain: readonly TerrainPoint[], startMult: num
     warmupLeft: 0,
   };
   let holding = false;
+  let hasBraked = false;
   let events: ReadEvent[] = [];
 
   const updateState = (next: Partial<SchedulerState>): void => {
@@ -86,6 +89,7 @@ export function createScheduler(terrain: readonly TerrainPoint[], startMult: num
 
   const brake = (now: number): void => {
     assertFinite(now, "now");
+    hasBraked = true;
     const mult = clampMult(state.mult * STAIRCASE.brakeStep);
     updateState({ mult, lastAccelAt: now });
     emit({ t: now, type: "brake", chunkIndex: state.index, speed: mult });
@@ -115,13 +119,17 @@ export function createScheduler(terrain: readonly TerrainPoint[], startMult: num
     assertFinite(now, "now");
     if (holding || state.warmupLeft > 0 || state.mult >= STAIRCASE.maxMult) return;
 
+    const accelIntervalMs = hasBraked
+      ? STAIRCASE.accelIntervalMs
+      : STAIRCASE.fastAccelIntervalMs;
+    const accelStep = hasBraked ? STAIRCASE.accelStep : STAIRCASE.fastAccelStep;
     const elapsed = now - state.lastAccelAt;
-    if (elapsed < STAIRCASE.accelIntervalMs) return;
+    if (elapsed < accelIntervalMs) return;
 
-    const steps = Math.floor(elapsed / STAIRCASE.accelIntervalMs);
+    const steps = Math.floor(elapsed / accelIntervalMs);
     for (let step = 0; step < steps && state.mult < STAIRCASE.maxMult; step += 1) {
-      const t = state.lastAccelAt + STAIRCASE.accelIntervalMs;
-      const mult = clampMult(state.mult * STAIRCASE.accelStep);
+      const t = state.lastAccelAt + accelIntervalMs;
+      const mult = clampMult(state.mult * accelStep);
       updateState({ mult, lastAccelAt: t });
       emit({ t, type: "accel_step", speed: mult });
     }

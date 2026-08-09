@@ -14,26 +14,26 @@ describe("createScheduler", () => {
     expect(createScheduler(terrain, 2).state.mult).toBeCloseTo(1.8);
   });
 
-  it("accelerates after accelIntervalMs of no input", () => {
+  it("uses the fast staircase before the first brake", () => {
     const s = createScheduler(terrain, 1);
     const initial = s.state.mult;
-    s.tick(STAIRCASE.accelIntervalMs - 1);
+    s.tick(STAIRCASE.fastAccelIntervalMs - 1);
     expect(s.state.mult).toBeCloseTo(initial);
-    s.tick(STAIRCASE.accelIntervalMs);
-    expect(s.state.mult).toBeCloseTo(initial * STAIRCASE.accelStep);
-    expect(s.state.lastAccelAt).toBe(STAIRCASE.accelIntervalMs);
+    s.tick(STAIRCASE.fastAccelIntervalMs);
+    expect(s.state.mult).toBeCloseTo(initial * STAIRCASE.fastAccelStep);
+    expect(s.state.lastAccelAt).toBe(STAIRCASE.fastAccelIntervalMs);
   });
 
   it("applies every elapsed acceleration step", () => {
     const s = createScheduler(terrain, 1);
     const initial = s.state.mult;
-    s.tick(STAIRCASE.accelIntervalMs * 3);
-    expect(s.state.mult).toBeCloseTo(initial * STAIRCASE.accelStep ** 3);
-    expect(s.state.lastAccelAt).toBe(STAIRCASE.accelIntervalMs * 3);
+    s.tick(STAIRCASE.fastAccelIntervalMs * 3);
+    expect(s.state.mult).toBeCloseTo(initial * STAIRCASE.fastAccelStep ** 3);
+    expect(s.state.lastAccelAt).toBe(STAIRCASE.fastAccelIntervalMs * 3);
     expect(s.drainEvents()).toHaveLength(3);
   });
 
-  it("decelerates on brake and restarts the acceleration interval", () => {
+  it("permanently switches to the normal staircase after the first brake", () => {
     const s = createScheduler(terrain, 1);
     s.durationFor(1, 100);
     s.drainEvents();
@@ -45,10 +45,25 @@ describe("createScheduler", () => {
       { t: 1000, type: "brake", chunkIndex: 1, speed: s.state.mult },
     ]);
     const braked = s.state.mult;
+    s.tick(1000 + STAIRCASE.fastAccelIntervalMs);
+    expect(s.state.mult).toBeCloseTo(braked);
     s.tick(1000 + STAIRCASE.accelIntervalMs - 1);
     expect(s.state.mult).toBeCloseTo(braked);
     s.tick(1000 + STAIRCASE.accelIntervalMs);
     expect(s.state.mult).toBeCloseTo(braked * STAIRCASE.accelStep);
+  });
+
+  it("applies every elapsed normal step after a brake", () => {
+    const s = createScheduler(terrain, 1);
+    s.brake(0);
+    s.drainEvents();
+    const braked = s.state.mult;
+
+    s.tick(STAIRCASE.accelIntervalMs * 3);
+
+    expect(s.state.mult).toBeCloseTo(braked * STAIRCASE.accelStep ** 3);
+    expect(s.state.lastAccelAt).toBe(STAIRCASE.accelIntervalMs * 3);
+    expect(s.drainEvents()).toHaveLength(3);
   });
 
   it("clamps mult between minMult and maxMult", () => {
@@ -59,7 +74,7 @@ describe("createScheduler", () => {
 
     const fast = createScheduler(terrain, 100);
     expect(fast.state.mult).toBe(STAIRCASE.maxMult);
-    fast.tick(STAIRCASE.accelIntervalMs * 10);
+    fast.tick(STAIRCASE.fastAccelIntervalMs * 10);
     expect(fast.state.mult).toBe(STAIRCASE.maxMult);
     expect(fast.drainEvents()).toEqual([]);
   });
@@ -79,17 +94,17 @@ describe("createScheduler", () => {
     expect(s.state.warmupLeft).toBe(0);
     expect(s.state.lastAccelAt).toBe(10300);
     const warm = s.state.mult;
-    s.tick(10300 + STAIRCASE.accelIntervalMs - 1);
+    s.tick(10300 + STAIRCASE.fastAccelIntervalMs - 1);
     expect(s.state.mult).toBeCloseTo(warm);
-    s.tick(10300 + STAIRCASE.accelIntervalMs);
-    expect(s.state.mult).toBeCloseTo(warm * STAIRCASE.accelStep);
+    s.tick(10300 + STAIRCASE.fastAccelIntervalMs);
+    expect(s.state.mult).toBeCloseTo(warm * STAIRCASE.fastAccelStep);
   });
 
   it("does not accelerate while a hold is active", () => {
     const s = createScheduler(terrain, 1);
     const before = s.state.mult;
     s.holdStart(500);
-    s.tick(500 + STAIRCASE.accelIntervalMs * 4);
+    s.tick(500 + STAIRCASE.fastAccelIntervalMs * 4);
     expect(s.state.mult).toBeCloseTo(before);
   });
 
