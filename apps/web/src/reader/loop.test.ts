@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { STAIRCASE } from "@crest/engine";
+import { createLanguageFrequencyTable } from "../frequency/table.js";
+import { baseSpeedToCruiseMultiplier } from "../profile/cruise.js";
+import { createDefaultProfile } from "../profile/defaultProfile.js";
+import { SAMPLE_TEXTS } from "../shell/sampleText.js";
 import { createReaderLoop } from "./loop.js";
+import { prepareReaderChunks } from "./toReaderChunks.js";
 import type {
   ReaderChunk,
   ReaderFrameCallback,
@@ -74,6 +79,34 @@ describe("createReaderLoop", () => {
 
     expect(loop.speed).toBeCloseTo(1.26);
     expect(loop.events[0]).toEqual({ t: 0, type: "session_start", textId: "restored-cruise", speed: 1.26 });
+  });
+
+  it("starts a new japanese reader fast enough to make the first screen immediately legible", () => {
+    const profile = createDefaultProfile("ja");
+    const chunks = prepareReaderChunks(
+      SAMPLE_TEXTS.ja,
+      "ja",
+      profile,
+      createLanguageFrequencyTable("ja"),
+    );
+    const frames = new ManualFrames();
+    const renderer = new RecordingRenderer();
+    const loop = createReaderLoop({
+      textId: "japanese-cold-start",
+      lang: "ja",
+      chunks,
+      startSpeed: baseSpeedToCruiseMultiplier(profile.baseSpeed),
+      reducedMotion: false,
+    }, renderer, frames);
+
+    loop.start(0);
+
+    const startingDurations = chunks.map((chunk) => chunk.plannedMs / loop.speed);
+    const sortedDurations = [...startingDurations].sort((left, right) => left - right);
+    const p90 = sortedDurations[Math.ceil(sortedDurations.length * 0.9) - 1];
+    expect(loop.speed).toBeCloseTo(2.16);
+    expect(startingDurations.slice(0, 5).reduce((sum, duration) => sum + duration, 0)).toBeLessThan(2500);
+    expect(p90).toBeLessThan(920);
   });
 
   it("runs idle → calibrating → cruise ⇄ braked → held → finished and records each action", () => {
@@ -153,12 +186,16 @@ describe("createReaderLoop", () => {
     expect(frames.requests).toBe(1);
     expect(loop.events).toHaveLength(2);
 
-    frames.fire(52_999);
+    frames.fire(50_000 + STAIRCASE.fastAccelIntervalMs - 1);
     expect(loop.events.map((event) => event.type)).not.toContain("accel_step");
-    frames.fire(53_000);
+    frames.fire(50_000 + STAIRCASE.fastAccelIntervalMs);
 
     expect(loop.speed).toBeCloseTo(0.9 * STAIRCASE.fastAccelStep);
-    expect(loop.events.at(-1)).toEqual({ t: 53_000, type: "accel_step", speed: loop.speed });
+    expect(loop.events.at(-1)).toEqual({
+      t: 50_000 + STAIRCASE.fastAccelIntervalMs,
+      type: "accel_step",
+      speed: loop.speed,
+    });
   });
 
   it("uses the normal staircase after the first brake", () => {

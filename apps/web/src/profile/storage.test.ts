@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { countAutomatized, loadProfile, PROFILE_STORAGE_KEY, saveProfile } from "./storage.js";
+import {
+  countAutomatized,
+  loadProfile,
+  PROFILE_STORAGE_KEY,
+  profileStorageKey,
+  saveProfile,
+} from "./storage.js";
 import { createDefaultProfile } from "./defaultProfile.js";
 import type { StorageLike } from "./storage.js";
 import type { ChunkStat, UserProfile } from "@crest/engine";
@@ -17,6 +23,10 @@ function memoryStorage(initial: Record<string, string> = {}): StorageLike & { da
 
 function stat(key: string, state: ChunkStat["state"], lastSeenAt = 0): ChunkStat {
   return { key, ewmaTime: 300, n: 5, lastBrakeAt: -1, lastSeenAt, state };
+}
+
+function previousProfileStorageKey(lang: "ja" | "en"): string {
+  return `${PROFILE_STORAGE_KEY}:v2:${lang}`;
 }
 
 describe("loadProfile", () => {
@@ -77,7 +87,57 @@ describe("loadProfile", () => {
     const legacy = { ...createDefaultProfile("ja"), baseSpeed: 300 };
     const storage = memoryStorage({ [PROFILE_STORAGE_KEY]: JSON.stringify(legacy) });
 
-    expect(loadProfile(storage, "ja").baseSpeed).toBe(480);
+    expect(loadProfile(storage, "ja").baseSpeed).toBe(720);
+  });
+
+  it("migrates an unbraked japanese v2 baseline once without discarding learning", () => {
+    const previous = {
+      ...createDefaultProfile("ja"),
+      baseSpeed: 480,
+      stats: { "本を": stat("本を", "stable", 12) },
+    };
+    const storage = memoryStorage({
+      [previousProfileStorageKey("ja")]: JSON.stringify(previous),
+    });
+
+    expect(loadProfile(storage, "ja")).toEqual({
+      ...previous,
+      baseSpeed: 720,
+    });
+    expect(JSON.parse(storage.data[profileStorageKey("ja")] ?? "null").baseSpeed).toBe(720);
+  });
+
+  it("preserves a braked japanese v2 baseline during migration", () => {
+    const braked = {
+      ...createDefaultProfile("ja"),
+      baseSpeed: 480,
+      stats: { "本を": { ...stat("本を", "stable", 12), lastBrakeAt: 10 } },
+    };
+    const storage = memoryStorage({
+      [previousProfileStorageKey("ja")]: JSON.stringify(braked),
+    });
+
+    expect(loadProfile(storage, "ja")).toEqual(braked);
+    expect(JSON.parse(storage.data[profileStorageKey("ja")] ?? "null").baseSpeed).toBe(480);
+  });
+
+  it("does not migrate a learned japanese speed or an english speed", () => {
+    const storage = memoryStorage({
+      [previousProfileStorageKey("ja")]: JSON.stringify({ ...createDefaultProfile("ja"), baseSpeed: 479 }),
+      [previousProfileStorageKey("en")]: JSON.stringify({ ...createDefaultProfile("en"), baseSpeed: 480 }),
+    });
+
+    expect(loadProfile(storage, "ja").baseSpeed).toBe(479);
+    expect(loadProfile(storage, "en").baseSpeed).toBe(480);
+  });
+
+  it("never remigrates an explicit current-version speed", () => {
+    const current = { ...createDefaultProfile("ja"), baseSpeed: 480 };
+    const storage = memoryStorage({
+      [profileStorageKey("ja")]: JSON.stringify(current),
+    });
+
+    expect(loadProfile(storage, "ja")).toEqual(current);
   });
 });
 

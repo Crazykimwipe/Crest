@@ -14,7 +14,7 @@ const DEFAULT_TARGET_CHUNK_LEN: Readonly<Record<"ja" | "en", number>> = {
 };
 
 const DEFAULT_PROFILE_SPEED: Readonly<Record<"ja" | "en", number>> = {
-  ja: 480,
+  ja: 720,
   en: DEFAULT_BASE_SPEED,
 };
 

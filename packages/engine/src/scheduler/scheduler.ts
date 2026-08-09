@@ -2,7 +2,7 @@ import type { ReadEvent, TerrainPoint } from "../types.js";
 
 /** 重み付き階段法のパラメータ (design-spec §4.2)。 */
 export const STAIRCASE = {
-  fastAccelIntervalMs: 3000,
+  fastAccelIntervalMs: 2500,
   fastAccelStep: 1.04,
   accelIntervalMs: 8000,
   accelStep: 1.02,

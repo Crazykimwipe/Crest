@@ -14,6 +14,15 @@ export const JA_ENCLITICS: readonly string[] = [
   "ず", "ぬ", "ながら", "らしい",
 ];
 
+/** Intl.Segmenter が分けても、直後の内容語と同じ複合語として保つ日本語の接頭要素。 */
+export const JA_CONTENT_PROCLITICS: readonly string[] = ["ひと", "一"];
+
+/** 直後の内容語を修飾し、それだけをチャンク末尾に残さない日本語の連体語。 */
+export const JA_ATTRIBUTIVES: readonly string[] = [
+  "この", "その", "あの", "どの", "同じ", "ある", "いわゆる",
+  "短い", "新しい", "難しい", "静かな", "心地よい", "大切な",
+];
+
 /** 次の内容語と同じチャンクに保つ英語の機能語。 */
 export const EN_PROCLITICS: readonly string[] = [
   "a", "an", "the", "this", "that", "these", "those",
@@ -55,6 +64,14 @@ function isCommaLike(text: string): boolean {
 
 function isJapaneseFunction(text: string): boolean {
   return JA_ENCLITICS.includes(text);
+}
+
+function isJapaneseContentProclitic(text: string): boolean {
+  return JA_CONTENT_PROCLITICS.includes(text);
+}
+
+function isJapaneseAttributive(text: string): boolean {
+  return JA_ATTRIBUTIVES.includes(text);
 }
 
 function isEnglishProclitic(text: string): boolean {
@@ -273,6 +290,16 @@ function japaneseBreakCost(
   current: DraftAtom,
   next: DraftAtom,
 ): number {
+  if (
+    current.kind === "content" &&
+    next.kind === "content" &&
+    (
+      isJapaneseContentProclitic(current.text) ||
+      isJapaneseAttributive(current.text)
+    )
+  ) {
+    return BREAK_COST.forbidden;
+  }
   if (next.kind === "function") {
     return BREAK_COST.forbidden;
   }
