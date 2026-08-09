@@ -5,6 +5,22 @@
 
 ## 2026-08-09
 
+- 終えたこと: `docs/next-task.md` B の読書中地形を、説明ラベル付き二段ナビから
+  横に流れる一本の地形へ作り直した。
+  - 現在地は左30%に固定。走破済みは面、未読は輪郭線、`T0`上位25%程度は
+    稜線上の小さな印で予告する。進捗数値を削除し、残り時間だけ地形外に残した
+  - 地形パス・予告印・全indexのtransformと数字リールを初期化時に生成し、
+    読書ループ中の書き込みをtransform/opacityだけにした
+  - reduced-motionでは地形を静止し、現在地マーカーと走破面の境界だけを瞬間移動する
+- 実データ検証:
+  - 日本語74チャンク(Latin混在を含む): 稜線高低差72/80px、予告印19、
+    reduced-motionでtrack transformなし・marker transformあり
+  - 英語45チャンク: 稜線高低差72/80px、予告印12、通常モーションで
+    track transformが右から左へ変化し、現在地は左30%に固定
+  - 390×844で横overflowなし、地形80px、説明ラベル・進捗数値なし、console error/warnなし
+  - 日英とも十分な起伏があるため、`preserveAspectRatio`、正規化、`buildTerrain`の式は
+    変更していない。`packages/engine`の変更なし
+
 - 終えたこと: next-task A の長押し時に3チャンクが重なる不具合を修正。
 - 実測した原因:
   - `prefers-reduced-motion: reduce` が有効な実ブラウザでは、通常時の3層がすべて

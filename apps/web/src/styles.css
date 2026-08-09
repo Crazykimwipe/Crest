@@ -46,7 +46,7 @@ textarea {
   --reader-padding: clamp(1.25rem, 4vw, 3rem);
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr auto 72px;
+  grid-template-rows: auto 1fr auto 104px;
   box-sizing: border-box;
   padding: var(--reader-padding);
   background: var(--crest-bg);
@@ -139,38 +139,40 @@ textarea {
 
 .reader-terrain-strip {
   position: relative;
-  height: 72px;
+  height: 104px;
   width: calc(100% + 2 * var(--reader-padding));
   margin-inline: calc(0px - var(--reader-padding));
   margin-bottom: calc(0px - var(--reader-padding));
   overflow: hidden;
 }
 
-.reader-terrain-overview,
-.reader-terrain-focus {
+.reader-terrain-viewport {
   position: absolute;
+  inset-block-start: 0;
   inset-inline: 0;
+  height: 80px;
   overflow: hidden;
 }
 
-.reader-terrain-overview {
-  inset-block-start: 0;
-  height: 24px;
-  border-block-end: 1px solid color-mix(in srgb, var(--crest-text) 12%, transparent);
-  opacity: 0.72;
-}
-
-.reader-terrain-focus {
-  inset-block-end: 0;
-  height: 48px;
-}
-
-.reader-terrain-focus-track {
+.reader-terrain-track {
   position: absolute;
-  inset: 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   transform-origin: left center;
   will-change: transform;
-  transition: transform 160ms ease-out;
+  transition: transform 220ms linear;
+}
+
+.reader-terrain-track--completed {
+  z-index: 0;
+}
+
+.reader-terrain-track--outline {
+  z-index: 2;
+}
+
+.reader-terrain-track--reduced {
+  transition: none;
 }
 
 .reader-terrain-svg {
@@ -182,83 +184,62 @@ textarea {
 }
 
 .reader-terrain-area {
-  fill: color-mix(in srgb, var(--crest-accent) 14%, transparent);
+  fill: color-mix(in srgb, var(--crest-accent) 24%, transparent);
 }
 
 .reader-terrain-line {
   fill: none;
   stroke: var(--crest-accent);
-  stroke-width: 1.25;
+  stroke-width: 1.75;
   vector-effect: non-scaling-stroke;
 }
 
-.reader-terrain-focus .reader-terrain-area {
-  fill: color-mix(in srgb, var(--crest-accent) 22%, transparent);
+.reader-terrain-peak {
+  fill: var(--crest-accent);
+  stroke: var(--crest-bg);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
-.reader-terrain-focus .reader-terrain-line {
-  stroke-width: 1.75;
-}
-
-.reader-terrain-marker {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: calc(100% - 1px);
-  border-inline-start: 1px solid var(--crest-text);
-  opacity: 0.85;
-  pointer-events: none;
-  will-change: transform;
-  transition: transform 160ms ease-out;
-}
-
-.reader-terrain-marker--reduced {
-  transition: none;
-}
-
-.reader-terrain-focus-track--reduced {
-  transition: none;
-}
-
-.reader-terrain-focus-marker {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: calc(100% - 2px);
-  border-inline-start: 2px solid var(--crest-text);
-  opacity: 0.92;
-  pointer-events: none;
-  will-change: transform;
-  transition: transform 160ms ease-out;
-}
-
-.reader-terrain-label {
+.reader-terrain-future-cover {
   position: absolute;
   z-index: 1;
-  inset-inline-start: var(--reader-padding);
-  color: var(--crest-text);
-  font-size: 0.58rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  opacity: 0.48;
+  inset-block: 0;
+  inset-inline-start: 30%;
+  inset-inline-end: 0;
+  background: var(--crest-bg);
   pointer-events: none;
+  will-change: transform;
 }
 
-.reader-terrain-label--overview {
-  inset-block-start: 0.16rem;
+.reader-terrain-future-cover--reduced {
+  inset-inline-start: 0;
+  width: 100%;
+  transition: none;
 }
 
-.reader-terrain-label--focus {
-  inset-block-end: 0.18rem;
+.reader-terrain-current {
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  inset-inline-start: 30%;
+  border-inline-start: 2px solid var(--crest-accent);
+  opacity: 0.9;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.reader-terrain-current--reduced {
+  inset-inline-start: 0;
+  width: calc(100% - 2px);
+  transition: none;
 }
 
 .reader-terrain-status {
   position: absolute;
   z-index: 1;
-  inset-block-start: 0.16rem;
+  inset-block-end: 0.2rem;
   inset-inline-end: var(--reader-padding);
-  display: flex;
-  gap: 0.8rem;
   color: var(--crest-text);
   font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
@@ -267,15 +248,27 @@ textarea {
   pointer-events: none;
 }
 
-.reader-terrain-progress,
-.reader-terrain-remaining {
-  white-space: nowrap;
-}
-
 .reader-terrain-digit {
   display: inline-block;
-  min-width: 0.62em;
+  width: 0.62em;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: -0.08em;
   text-align: end;
+  will-change: opacity;
+}
+
+.reader-terrain-digit-reel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  line-height: 1em;
+  will-change: transform;
+}
+
+.reader-terrain-digit-reel > span {
+  flex: 0 0 1em;
+  height: 1em;
 }
 
 /* --- ホーム画面 --- */
@@ -433,9 +426,9 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .reader-layer,
   .reader-chunk,
-  .reader-terrain-marker,
-  .reader-terrain-focus-marker,
-  .reader-terrain-focus-track {
+  .reader-terrain-track,
+  .reader-terrain-current,
+  .reader-terrain-future-cover {
     transition: none;
   }
 }

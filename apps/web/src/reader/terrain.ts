@@ -4,29 +4,35 @@ import type { ReaderChunk } from "./loop.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VIEW_WIDTH = 640;
-const VIEW_HEIGHT = 48;
-const FOCUS_RADIUS = 10;
-const FOCUS_SPAN = FOCUS_RADIUS * 2;
-const MARKER_START = "translate3d(0%, 0, 0)";
-const TRACK_START = "translate3d(0%, 0, 0) scaleX(1)";
+const VIEW_HEIGHT = 80;
+const CURRENT_POSITION = 0.3;
+const VISIBLE_CHUNKS = 22;
+const TRACK_START = "translate3d(0%, 0, 0)";
+const VISIBLE = "1";
+const HIDDEN = "0";
+const DIGIT_TRANSFORMS = [
+  "translate3d(0, 0em, 0)",
+  "translate3d(0, -1em, 0)",
+  "translate3d(0, -2em, 0)",
+  "translate3d(0, -3em, 0)",
+  "translate3d(0, -4em, 0)",
+  "translate3d(0, -5em, 0)",
+  "translate3d(0, -6em, 0)",
+  "translate3d(0, -7em, 0)",
+  "translate3d(0, -8em, 0)",
+  "translate3d(0, -9em, 0)",
+] as const;
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
-const EMPTY_DIGIT = "";
+
+interface DigitSlot {
+  slot: HTMLSpanElement;
+  reel: HTMLSpanElement;
+}
 
 export interface TerrainStripRenderer {
   initialize(terrain: readonly TerrainPoint[], chunks: readonly ReaderChunk[], reducedMotion: boolean): void;
   render(index: number, progress: number, speed: number): void;
   destroy(): void;
-}
-
-function appendDigitSlots(document: Document, root: HTMLElement, count: number): HTMLSpanElement[] {
-  const slots: HTMLSpanElement[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const slot = document.createElement("span");
-    slot.className = "reader-terrain-digit";
-    root.append(slot);
-    slots.push(slot);
-  }
-  return slots;
 }
 
 function appendStaticText(document: Document, root: HTMLElement, text: string): void {
@@ -35,7 +41,51 @@ function appendStaticText(document: Document, root: HTMLElement, text: string): 
   root.append(span);
 }
 
-function createTerrainSvg(document: Document, terrain: readonly TerrainPoint[]): SVGSVGElement {
+function appendDigitSlots(document: Document, root: HTMLElement, count: number): DigitSlot[] {
+  const slots: DigitSlot[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const slot = document.createElement("span");
+    slot.className = "reader-terrain-digit";
+    const reel = document.createElement("span");
+    reel.className = "reader-terrain-digit-reel";
+    reel.setAttribute("aria-hidden", "true");
+    for (const digit of DIGITS) {
+      const value = document.createElement("span");
+      value.textContent = digit;
+      reel.append(value);
+    }
+    slot.append(reel);
+    root.append(slot);
+    slots.push({ slot, reel });
+  }
+  return slots;
+}
+
+function heavyChunkIndexes(terrain: readonly TerrainPoint[]): Set<number> {
+  if (terrain.length === 0) return new Set();
+  const ranked = terrain.map((point) => point.t0).sort((left, right) => right - left);
+  const thresholdIndex = Math.max(0, Math.ceil(ranked.length * 0.25) - 1);
+  const threshold = ranked[thresholdIndex] ?? Number.POSITIVE_INFINITY;
+  const indexes = new Set<number>();
+  for (let index = 0; index < terrain.length; index += 1) {
+    if ((terrain[index]?.t0 ?? Number.NEGATIVE_INFINITY) >= threshold) indexes.add(index);
+  }
+  return indexes;
+}
+
+function ridgeCoordinates(line: string): { x: string; y: string }[] {
+  if (line === "") return [];
+  return line.slice(1).split(" L").map((pair) => {
+    const [x = "0", y = "0"] = pair.split(",");
+    return { x, y };
+  });
+}
+
+function createTerrainSvg(
+  document: Document,
+  terrain: readonly TerrainPoint[],
+  layer: "completed" | "outline",
+): SVGSVGElement {
   const geometry = buildTerrainGeometry(terrain, [], VIEW_WIDTH, VIEW_HEIGHT);
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "reader-terrain-svg");
@@ -43,74 +93,87 @@ function createTerrainSvg(document: Document, terrain: readonly TerrainPoint[]):
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
 
-  const area = document.createElementNS(SVG_NS, "path");
-  area.setAttribute("class", "reader-terrain-area");
-  area.setAttribute("d", geometry.area);
+  if (layer === "completed") {
+    const area = document.createElementNS(SVG_NS, "path");
+    area.setAttribute("class", "reader-terrain-area");
+    area.setAttribute("d", geometry.area);
+    svg.append(area);
+    return svg;
+  }
+
   const line = document.createElementNS(SVG_NS, "path");
   line.setAttribute("class", "reader-terrain-line");
   line.setAttribute("d", geometry.line);
-  svg.append(area, line);
+  svg.append(line);
+
+  const coordinates = ridgeCoordinates(geometry.line);
+  for (const index of heavyChunkIndexes(terrain)) {
+    const coordinate = coordinates[index];
+    if (coordinate === undefined) continue;
+    const peak = document.createElementNS(SVG_NS, "circle");
+    peak.setAttribute("class", "reader-terrain-peak");
+    peak.setAttribute("cx", coordinate.x);
+    peak.setAttribute("cy", String(Math.max(2.5, Number(coordinate.y) - 3)));
+    peak.setAttribute("r", "2.5");
+    svg.append(peak);
+  }
   return svg;
 }
 
-function markerPositions(length: number): string[] {
-  if (length === 0) return [MARKER_START];
+function markerTransforms(length: number): string[] {
+  if (length === 0) return [TRACK_START];
   if (length === 1) return ["translate3d(50%, 0, 0)"];
-  return Array.from({ length }, (_, index) => {
-    const percentage = Number(((index / (length - 1)) * 100).toFixed(4));
-    return `translate3d(${percentage}%, 0, 0)`;
-  });
-}
-
-function focusPositions(length: number): { tracks: string[]; markers: string[] } {
-  if (length <= FOCUS_SPAN + 1) {
-    return {
-      tracks: Array.from({ length: Math.max(1, length) }, () => TRACK_START),
-      markers: markerPositions(length),
-    };
-  }
-
-  const scale = (length - 1) / FOCUS_SPAN;
-  const tracks: string[] = [];
-  const markers: string[] = [];
+  const transforms: string[] = [];
   for (let index = 0; index < length; index += 1) {
-    const start = Math.max(0, Math.min(length - 1 - FOCUS_SPAN, index - FOCUS_RADIUS));
-    const translation = Number((-(start / (length - 1)) * scale * 100).toFixed(4));
-    const marker = Number((((index - start) / FOCUS_SPAN) * 100).toFixed(4));
-    tracks.push(`translate3d(${translation}%, 0, 0) scaleX(${Number(scale.toFixed(4))})`);
-    markers.push(`translate3d(${marker}%, 0, 0)`);
+    const percentage = Number(((index / (length - 1)) * 100).toFixed(4));
+    transforms.push(`translate3d(${percentage}%, 0, 0)`);
   }
-  return { tracks, markers };
+  return transforms;
 }
 
-/** Uses only pre-existing digit strings so the rAF path does not build labels. */
-function writeDigits(slots: readonly HTMLSpanElement[], value: number, minimumDigits: number): void {
+function movingTrackGeometry(length: number): { width: string; transforms: string[] } {
+  const scale = length <= 1 ? 1 : Math.max(1, (length - 1) / (VISIBLE_CHUNKS - 1));
+  const width = `${Number((scale * 100).toFixed(4))}%`;
+  if (length === 0) return { width, transforms: [TRACK_START] };
+  if (length === 1) return { width, transforms: ["translate3d(-20%, 0, 0)"] };
+
+  const anchor = (CURRENT_POSITION / scale) * 100;
+  const transforms: string[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const translation = Number((anchor - (index / (length - 1)) * 100).toFixed(4));
+    transforms.push(`translate3d(${translation}%, 0, 0)`);
+  }
+  return { width, transforms };
+}
+
+/** The digit glyphs are fixed; the rAF path changes only reel transform and slot opacity. */
+function writeDigits(slots: readonly DigitSlot[], value: number, minimumDigits: number): void {
   let remaining = Math.max(0, Math.trunc(value));
   for (let index = slots.length - 1; index >= 0; index -= 1) {
-    const slot = slots[index];
-    if (slot === undefined) continue;
+    const item = slots[index];
+    if (item === undefined) continue;
     const positionsLeft = slots.length - index;
     const digit = remaining % 10;
-    slot.textContent = remaining > 0 || positionsLeft <= minimumDigits ? DIGITS[digit]! : EMPTY_DIGIT;
+    item.reel.style.transform = DIGIT_TRANSFORMS[digit] ?? DIGIT_TRANSFORMS[0];
+    item.slot.style.opacity = remaining > 0 || positionsLeft <= minimumDigits ? VISIBLE : HIDDEN;
     remaining = Math.floor(remaining / 10);
   }
 }
 
-/** 読書中の地形を一度だけ組み立て、ループ中は現在地の transform だけを更新する。 */
+/** Builds the whole ridge once; the reading loop changes only transform and opacity. */
 export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRenderer {
-  let overviewMarker: HTMLDivElement | null = null;
-  let focusTrack: HTMLDivElement | null = null;
-  let focusMarker: HTMLDivElement | null = null;
-  let progressDigits: readonly HTMLSpanElement[] = [];
-  let minuteDigits: readonly HTMLSpanElement[] = [];
-  let secondDigits: readonly HTMLSpanElement[] = [];
-  let markerTransforms: readonly string[] = [];
-  let focusTrackTransforms: readonly string[] = [];
-  let focusMarkerTransforms: readonly string[] = [];
+  let completedTrack: HTMLDivElement | null = null;
+  let outlineTrack: HTMLDivElement | null = null;
+  let futureCover: HTMLDivElement | null = null;
+  let currentMarker: HTMLDivElement | null = null;
+  let minuteDigits: readonly DigitSlot[] = [];
+  let secondDigits: readonly DigitSlot[] = [];
+  let trackTransforms: readonly string[] = [];
+  let currentTransforms: readonly string[] = [];
   let suffixPlannedMs: readonly number[] = [];
   let plannedMs: readonly number[] = [];
+  let reduced = false;
   let lastIndex = -1;
-  let lastPercent = -1;
   let lastRemainingSeconds = -1;
 
   return {
@@ -120,58 +183,48 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       reducedMotion: boolean,
     ): void {
       const document = root.ownerDocument;
-      const overview = document.createElement("div");
-      overview.className = "reader-terrain-overview";
-      overview.append(createTerrainSvg(document, terrain));
+      reduced = reducedMotion;
+      const viewport = document.createElement("div");
+      viewport.className = "reader-terrain-viewport";
+      const moving = movingTrackGeometry(terrain.length);
 
-      overviewMarker = document.createElement("div");
-      overviewMarker.className = reducedMotion
-        ? "reader-terrain-marker reader-terrain-marker--reduced"
-        : "reader-terrain-marker";
-      markerTransforms = markerPositions(terrain.length);
-      overview.append(overviewMarker);
+      completedTrack = document.createElement("div");
+      completedTrack.className = reducedMotion
+        ? "reader-terrain-track reader-terrain-track--completed reader-terrain-track--reduced"
+        : "reader-terrain-track reader-terrain-track--completed";
+      completedTrack.style.width = reducedMotion ? "100%" : moving.width;
+      completedTrack.append(createTerrainSvg(document, terrain, "completed"));
 
-      const overviewLabel = document.createElement("span");
-      overviewLabel.className = "reader-terrain-label reader-terrain-label--overview";
-      overviewLabel.textContent = "全体";
-      overview.append(overviewLabel);
+      futureCover = document.createElement("div");
+      futureCover.className = reducedMotion
+        ? "reader-terrain-future-cover reader-terrain-future-cover--reduced"
+        : "reader-terrain-future-cover";
 
-      const focus = document.createElement("div");
-      focus.className = "reader-terrain-focus";
-      focusTrack = document.createElement("div");
-      focusTrack.className = reducedMotion
-        ? "reader-terrain-focus-track reader-terrain-focus-track--reduced"
-        : "reader-terrain-focus-track";
-      focusTrack.append(createTerrainSvg(document, terrain));
+      outlineTrack = document.createElement("div");
+      outlineTrack.className = reducedMotion
+        ? "reader-terrain-track reader-terrain-track--outline reader-terrain-track--reduced"
+        : "reader-terrain-track reader-terrain-track--outline";
+      outlineTrack.style.width = reducedMotion ? "100%" : moving.width;
+      outlineTrack.append(createTerrainSvg(document, terrain, "outline"));
 
-      focusMarker = document.createElement("div");
-      focusMarker.className = reducedMotion
-        ? "reader-terrain-focus-marker reader-terrain-marker--reduced"
-        : "reader-terrain-focus-marker";
-      const focusTransforms = focusPositions(terrain.length);
-      focusTrackTransforms = focusTransforms.tracks;
-      focusMarkerTransforms = focusTransforms.markers;
-      const focusLabel = document.createElement("span");
-      focusLabel.className = "reader-terrain-label reader-terrain-label--focus";
-      focusLabel.textContent = "現在地周辺";
-      focus.append(focusTrack, focusMarker, focusLabel);
+      currentMarker = document.createElement("div");
+      currentMarker.className = reducedMotion
+        ? "reader-terrain-current reader-terrain-current--reduced"
+        : "reader-terrain-current";
+
+      trackTransforms = moving.transforms;
+      currentTransforms = markerTransforms(terrain.length);
+      viewport.append(completedTrack, futureCover, outlineTrack, currentMarker);
 
       const status = document.createElement("div");
       status.className = "reader-terrain-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "off");
-      const progressGroup = document.createElement("span");
-      progressGroup.className = "reader-terrain-progress";
-      appendStaticText(document, progressGroup, "進捗 ");
-      progressDigits = appendDigitSlots(document, progressGroup, 3);
-      appendStaticText(document, progressGroup, "%");
-      const remainingGroup = document.createElement("span");
-      remainingGroup.className = "reader-terrain-remaining";
-      appendStaticText(document, remainingGroup, "残り ");
-      minuteDigits = appendDigitSlots(document, remainingGroup, 3);
-      appendStaticText(document, remainingGroup, ":");
-      secondDigits = appendDigitSlots(document, remainingGroup, 2);
-      status.append(progressGroup, remainingGroup);
+      status.setAttribute("aria-label", "推定残り時間");
+      appendStaticText(document, status, "残り ");
+      minuteDigits = appendDigitSlots(document, status, 3);
+      appendStaticText(document, status, ":");
+      secondDigits = appendDigitSlots(document, status, 2);
 
       plannedMs = chunks.map((chunk) => chunk.plannedMs);
       const suffix = new Array<number>(plannedMs.length + 1).fill(0);
@@ -180,32 +233,27 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       }
       suffixPlannedMs = suffix;
       lastIndex = -1;
-      lastPercent = -1;
       lastRemainingSeconds = -1;
-      root.replaceChildren(overview, focus, status);
+      root.replaceChildren(viewport, status);
     },
 
     render(index: number, progress: number, speed: number): void {
-      if (overviewMarker === null || focusTrack === null || focusMarker === null) return;
-      const boundedIndex = Math.max(0, Math.min(markerTransforms.length - 1, index));
+      if (completedTrack === null || outlineTrack === null || futureCover === null || currentMarker === null) return;
+      const boundedIndex = Math.max(0, Math.min(trackTransforms.length - 1, index));
       if (boundedIndex !== lastIndex) {
         lastIndex = boundedIndex;
-        overviewMarker.style.transform = markerTransforms[boundedIndex] ?? MARKER_START;
-        focusTrack.style.transform = focusTrackTransforms[boundedIndex] ?? TRACK_START;
-        focusMarker.style.transform = focusMarkerTransforms[boundedIndex] ?? MARKER_START;
+        if (reduced) {
+          const current = currentTransforms[boundedIndex] ?? TRACK_START;
+          futureCover.style.transform = current;
+          currentMarker.style.transform = current;
+        } else {
+          const track = trackTransforms[boundedIndex] ?? TRACK_START;
+          completedTrack.style.transform = track;
+          outlineTrack.style.transform = track;
+        }
       }
 
-      const chunkCount = plannedMs.length;
       const boundedProgress = Math.max(0, Math.min(1, progress));
-      const overallProgress = chunkCount === 0
-        ? 1
-        : Math.max(0, Math.min(1, (boundedIndex + boundedProgress) / chunkCount));
-      const percent = Math.floor(overallProgress * 100);
-      if (percent !== lastPercent) {
-        lastPercent = percent;
-        writeDigits(progressDigits, percent, 1);
-      }
-
       const currentPlannedMs = plannedMs[boundedIndex] ?? 0;
       const laterPlannedMs = suffixPlannedMs[boundedIndex + 1] ?? 0;
       const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
@@ -222,19 +270,18 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
 
     destroy(): void {
       root.replaceChildren();
-      overviewMarker = null;
-      focusTrack = null;
-      focusMarker = null;
-      progressDigits = [];
+      completedTrack = null;
+      outlineTrack = null;
+      futureCover = null;
+      currentMarker = null;
       minuteDigits = [];
       secondDigits = [];
-      markerTransforms = [];
-      focusTrackTransforms = [];
-      focusMarkerTransforms = [];
+      trackTransforms = [];
+      currentTransforms = [];
       suffixPlannedMs = [];
       plannedMs = [];
+      reduced = false;
       lastIndex = -1;
-      lastPercent = -1;
       lastRemainingSeconds = -1;
     },
   };
