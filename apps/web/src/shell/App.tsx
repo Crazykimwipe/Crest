@@ -4,8 +4,9 @@ import { updateProfile } from "@crest/engine";
 import type { Chunk, ReadEvent, TerrainPoint, UserProfile } from "@crest/engine";
 import { bindReaderInput } from "../reader/input.js";
 import { createReaderLoop } from "../reader/loop.js";
-import type { ReaderChunk, ReaderFrameDriver, ReaderLoop } from "../reader/loop.js";
+import type { ReaderChunk, ReaderFrameDriver, ReaderLoop, ReaderRenderer } from "../reader/loop.js";
 import { createDomReaderRenderer } from "../reader/renderer.js";
+import { createTerrainStripRenderer } from "../reader/terrain.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
 import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
@@ -36,6 +37,7 @@ const THEME_STORAGE_KEY = "crest:theme";
 export function App(): JSX.Element {
   const interactionRoot = useRef<HTMLElement>(null);
   const readerRoot = useRef<HTMLDivElement>(null);
+  const terrainRoot = useRef<HTMLDivElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const profileRef = useRef<UserProfile | null>(null);
   const frequencyRef = useRef<FrequencyExport | undefined>(undefined);
@@ -67,8 +69,9 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (session === null) return;
     const surface = readerRoot.current;
+    const terrainSurface = terrainRoot.current;
     const inputTarget = interactionRoot.current;
-    if (surface === null || inputTarget === null) return;
+    if (surface === null || terrainSurface === null || inputTarget === null) return;
 
     let learned = false;
     /**
@@ -94,7 +97,22 @@ export function App(): JSX.Element {
       });
     };
 
-    const renderer = createDomReaderRenderer(surface);
+    const textRenderer = createDomReaderRenderer(surface);
+    const terrainRenderer = createTerrainStripRenderer(terrainSurface);
+    const renderer: ReaderRenderer = {
+      initialize(chunks, lang, reducedMotion): void {
+        textRenderer.initialize(chunks, lang, reducedMotion);
+        terrainRenderer.initialize(session.terrain, reducedMotion);
+      },
+      render(index, progress, state): void {
+        textRenderer.render(index, progress, state);
+        terrainRenderer.render(index);
+      },
+      destroy(): void {
+        textRenderer.destroy();
+        terrainRenderer.destroy();
+      },
+    };
     const frameDriver: ReaderFrameDriver = {
       request: (callback) => requestAnimationFrame(callback),
       cancel: (handle) => cancelAnimationFrame(handle),
@@ -202,6 +220,12 @@ export function App(): JSX.Element {
             終える
           </button>
         </div>
+        <div
+          ref={terrainRoot}
+          className="reader-terrain-strip"
+          role="img"
+          aria-label="現在地を示す読書中の地形"
+        />
       </main>
     );
   }

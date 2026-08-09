@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { requestPreparedChunks } from "./requestPreparedChunks.js";
 import type { MessagePort } from "./requestPreparedChunks.js";
+import type { PreparedResponse } from "./engine.worker.js";
 import { createDefaultProfile } from "../profile/defaultProfile.js";
 
 type Listener<T extends Event> = (event: T) => void;
@@ -60,7 +61,7 @@ describe("requestPreparedChunks", () => {
         hasUnknownWord: false,
       }],
       frequency: { version: 1, counts: {}, totalTokens: 0 },
-    };
+    } satisfies PreparedResponse;
 
     port.emitMessage(payload);
 
@@ -70,6 +71,46 @@ describe("requestPreparedChunks", () => {
       terrain: payload.terrain,
       frequency: payload.frequency,
     });
+  });
+
+  it("preserves Infinity in a typed worker response across structured cloning", async () => {
+    const port = new FakePort();
+    const promise = requestPreparedChunks(port, {
+      text: "PWAを使う。",
+      lang: "ja",
+      profile: createDefaultProfile("ja"),
+    });
+    const outbound = structuredClone(port.sent[0]);
+    expect(outbound).toEqual({
+      type: "prepare",
+      text: "PWAを使う。",
+      lang: "ja",
+      profile: createDefaultProfile("ja"),
+    });
+
+    const response = {
+      type: "prepared",
+      readerChunks: [{ text: "PWAを使う。", plannedMs: 300, startsClause: true }],
+      chunks: [{
+        text: "PWAを使う。",
+        start: 0,
+        atoms: [{ text: "PWA", start: 0, kind: "content", breakCost: Infinity }],
+        key: "pwaを使う。",
+        rightBreakCost: 0,
+      }],
+      terrain: [{
+        chunkIndex: 0,
+        t0: 300,
+        features: { lexical: 0, syntactic: 0, surprisal: 0, information: 0, discourse: 0 },
+        hasUnknownWord: false,
+      }],
+      frequency: { version: 1, counts: {}, totalTokens: 0 },
+    } satisfies PreparedResponse;
+
+    port.emitMessage(structuredClone(response));
+
+    const prepared = await promise;
+    expect(prepared.chunks[0]?.atoms[0]?.breakCost).toBe(Infinity);
   });
 
   it("rejects with the worker's own message when preparation throws inside it", async () => {

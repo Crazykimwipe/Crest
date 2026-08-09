@@ -3,6 +3,39 @@
 各セッションの最後に `/handoff` で追記する。新しいものが上。
 このファイルがセッション間の唯一の状態。次のセッションはここから読み始める。
 
+## 2026-08-09
+
+- 終えたこと: next-task A の「読む」が失敗する不具合を修正。
+- 原因:
+  - `sw.js` が開発中も全GETを cache-first で保持していた。Chrome の
+    `localhost:5173` では旧 `App.tsx` と現在の Worker 側モジュールが混在し、
+    Worker 境界だけが版ずれして失敗していた
+  - 同じソースを新規 origin (`localhost:5174`) で開くと英語が正常に流れ、
+    失敗する5173でも Worker 本体と日英seedのリクエストは到達していた。
+    engine の計算不良や Worker のモジュール解決失敗ではない
+- 対処:
+  - 開発時は Service Worker を登録せず、同一originの既存登録を解除する
+  - 本番 Service Worker は `crest-shell-v2` とし、network-first + offline時cache
+    fallbackへ変更。古いcache-first Workerも更新後の再読込で脱出できる
+  - Workerの型どおりの応答を `requestPreparedChunks` が処理すること、および
+    Latin混在日本語チャンクの `breakCost: Infinity` が構造化複製で保たれることを追加検証
+- 検証: pnpm 9.12.0 固定で lint 緑 / engine 63 + web 72 = 135 tests 緑。
+  Chrome `localhost:5173` で英語・日本語とも読書画面へ遷移し、チャンク進行と
+  Console error/warn なしを確認
+- 終えたこと: next-task B の読書中地形ストリップを実装。
+  - 読書開始時に `buildTerrainGeometry()` で48pxのSVG稜線・塗りと、全indexの
+    marker transformを一度だけ生成。rAF中はindexが変わった時だけ既存markerの
+    `transform` を更新し、node生成・レイアウト読み取り・文字列生成をしない
+  - reduced-motionではmodifier classとmedia queryの両方でtransitionを無効化
+  - fake DOMテストでnode再利用、同indexの書き込み抑止、空/1チャンクを検証
+- 終えたこと: next-task C の実データ目視確認。長めの英文を43チャンク流し、
+  2箇所でブレーキを入力。読了地形は y=4〜116 (120px中の高低差112)、
+  ブレーキ痕は x=121.9 / 304.8 の別位置で稜線上に判読できた。
+  平坦化も痕の重なりもないため、正規化やengine式は変更しなかった
+- 最終検証: pnpm 9.12.0 固定で lint 緑 / engine 63 + web 76 = 139 tests 緑 /
+  production build 緑。`packages/engine` の変更なし、`git diff --check` 緑
+- 次にやること: T9 図鑑・クリアチェッカー。着手前に仕様範囲を切り出す
+
 ## 2026-08-06
 
 - 終えたこと: T1-T3の監督記録を `de49769` でコミット。T4/T5を分離ワークツリーで並列起動
