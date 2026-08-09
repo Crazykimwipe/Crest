@@ -6,7 +6,7 @@ describe("createDefaultProfile", () => {
     const profile = createDefaultProfile("ja");
     expect(profile.targetChunkLen).toBeGreaterThanOrEqual(8);
     expect(profile.targetChunkLen).toBeLessThanOrEqual(14);
-    expect(profile.baseSpeed).toBe(480);
+    expect(profile.baseSpeed).toBe(720);
   });
 
   it("gives english a word-scale target length", () => {

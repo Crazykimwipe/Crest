@@ -5,6 +5,10 @@ import { DEFAULT_BASE_SPEED } from "./cruise.js";
 export const PROFILE_STORAGE_KEY = "crest:profile";
 
 export function profileStorageKey(lang: "ja" | "en"): string {
+  return `${PROFILE_STORAGE_KEY}:v3:${lang}`;
+}
+
+function previousProfileStorageKey(lang: "ja" | "en"): string {
   return `${PROFILE_STORAGE_KEY}:v2:${lang}`;
 }
 
@@ -14,6 +18,7 @@ export function profileStorageKey(lang: "ja" | "en"): string {
  * ここでは純粋に容量のための足切り)。
  */
 const MAX_STORED_CHUNK_STATS = 5000;
+const PREVIOUS_JAPANESE_DEFAULT_BASE_SPEED = 480;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -65,11 +70,39 @@ function parseProfile(raw: string, fallback: UserProfile): UserProfile | null {
   };
 }
 
+/**
+ * 旧v2の未調整な日本語既定値だけを新しいコールドスタートへ一度だけ移す。
+ * ブレーキ履歴があれば480は学習結果とみなし、速度も含めてそのまま保持する。
+ */
+function migratePreviousProfile(
+  profile: UserProfile,
+  lang: "ja" | "en",
+  fallback: UserProfile,
+): UserProfile {
+  const hasBrakeHistory = Object.values(profile.stats).some((stat) => stat.lastBrakeAt >= 0);
+  return lang === "ja" &&
+      profile.baseSpeed === PREVIOUS_JAPANESE_DEFAULT_BASE_SPEED &&
+      !hasBrakeHistory
+    ? { ...profile, baseSpeed: fallback.baseSpeed }
+    : profile;
+}
+
 /** 壊れた保存値でアプリが起動不能にならないよう、検証に失敗したら既定値へ落とす。 */
 export function loadProfile(storage: StorageLike, lang: "ja" | "en"): UserProfile {
   const fallback = createDefaultProfile(lang);
   const current = storage.getItem(profileStorageKey(lang));
-  if (current !== null) return parseProfile(current, fallback) ?? fallback;
+  if (current !== null) {
+    return parseProfile(current, fallback) ?? fallback;
+  }
+
+  const previous = storage.getItem(previousProfileStorageKey(lang));
+  if (previous !== null) {
+    const restored = parseProfile(previous, fallback);
+    if (restored === null) return fallback;
+    const migrated = migratePreviousProfile(restored, lang, fallback);
+    saveProfile(storage, lang, migrated);
+    return migrated;
+  }
 
   // v1は日英で同じキーを使っていた。目標長が言語既定値と一致する場合だけ安全に引き継ぐ。
   const legacy = storage.getItem(PROFILE_STORAGE_KEY);

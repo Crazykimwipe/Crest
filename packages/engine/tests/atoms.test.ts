@@ -48,6 +48,49 @@ describe("toAtoms", () => {
     expect(atoms.slice(useStart, useEnd - 1).every((atom) => atom.breakCost === BREAK_COST.forbidden)).toBe(true);
   });
 
+  it.each([
+    ["ひとまとまり", "ひと"],
+    ["一まとまり", "一"],
+  ] as const)("keeps a japanese content prefix with the following content word: %s", (text, prefix) => {
+    const atoms = toAtoms(text, "ja");
+
+    expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([prefix, "まとまり"]);
+    expect(atoms[0]).toMatchObject({
+      text: prefix,
+      kind: "content",
+      breakCost: BREAK_COST.forbidden,
+    });
+  });
+
+  it.each([
+    ["短い記事", "短い", "記事"],
+    ["新しい名前", "新しい", "名前"],
+    ["静かな場所", "静かな", "場所"],
+    ["同じ操作", "同じ", "操作"],
+  ] as const)("keeps a japanese attributive with its content word: %s", (text, modifier, content) => {
+    const atoms = toAtoms(text, "ja");
+
+    expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([modifier, content]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.forbidden);
+  });
+
+  it.each([
+    ["使い記事", "使い", "記事"],
+    ["みんな笑う", "みんな", "笑う"],
+  ] as const)("does not infer a japanese attributive from its final character: %s", (text, left, right) => {
+    const atoms = toAtoms(text, "ja");
+
+    expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([left, right]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
+  });
+
+  it("does not apply japanese attributive rules to english content pairs", () => {
+    const atoms = toAtoms("short article", "en");
+
+    expect(atoms.map((atom) => atom.text)).toEqual(["short", "article"]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
+  });
+
   it("attaches japanese punctuation to the preceding phrase", () => {
     const atoms = toAtoms("開くと、次を読む。", "ja");
     const commaIndex = atoms.findIndex((atom) => atom.text === "、");

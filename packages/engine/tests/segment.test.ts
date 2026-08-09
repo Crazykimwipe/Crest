@@ -185,6 +185,49 @@ describe("segment", () => {
     expect(chunks.some((chunk) => chunk.text.endsWith("自分"))).toBe(false);
   });
 
+  it("does not strand a japanese content prefix at the end of a chunk", () => {
+    const chunks = segment(
+      "よく知っている言葉は自然にひとまとまりになり、視線は少しずつ先へ進む。",
+      "ja",
+      profile(10),
+    );
+
+    expect(chunks.some((chunk) => chunk.text.includes("ひとまとまり"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.endsWith("ひと"))).toBe(false);
+  });
+
+  it("does not strand japanese attributives at the end of a chunk", () => {
+    const chunks = segment(
+      "朝の電車で短い記事を開くと、難しい説明や新しい名前が現れた静かな場所へ進む。",
+      "ja",
+      profile(10),
+    );
+
+    for (const phrase of ["短い記事", "新しい名前", "静かな場所"]) {
+      expect(chunks.some((chunk) => chunk.text.includes(phrase))).toBe(true);
+    }
+    expect(chunks.some((chunk) => /(?:短い|新しい|静かな)$/u.test(chunk.text))).toBe(false);
+  });
+
+  it("keeps japanese content prefixes intact in Latin-mixed text", () => {
+    const chunks = segment(
+      "PWAを使うと、文章はひとまとまりになる。",
+      "ja",
+      profile(6),
+    );
+
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe("PWAを使うと、文章はひとまとまりになる。");
+    expect(chunks.some((chunk) => chunk.text.includes("ひとまとまり"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.endsWith("ひと"))).toBe(false);
+  });
+
+  it("does not glue a japanese continuative form to the next noun in Latin-mixed text", () => {
+    const chunks = segment("PWAを使い記事を読む。", "ja", profile(6));
+
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe("PWAを使い記事を読む。");
+    expect(chunks.some((chunk) => chunk.text.includes("使い記事"))).toBe(false);
+  });
+
   it("never crosses a japanese comma and caps a chunk at three content phrases", () => {
     const chunks = segment(
       "朝の電車で短い記事を開くと、最初の数行はゆっくり意味を確かめながら読む。",

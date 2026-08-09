@@ -15,6 +15,7 @@ describe("createScheduler", () => {
   });
 
   it("uses the fast staircase before the first brake", () => {
+    expect(STAIRCASE.fastAccelIntervalMs).toBe(2500);
     const s = createScheduler(terrain, 1);
     const initial = s.state.mult;
     s.tick(STAIRCASE.fastAccelIntervalMs - 1);
