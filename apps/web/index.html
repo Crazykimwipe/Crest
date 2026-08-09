@@ -1,9 +1,25 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="blue">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B0D10" />
+    <meta name="theme-color" content="#F7FAFF" />
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("crest:theme");
+        const initialTheme = savedTheme === "light"
+          ? "warm"
+          : ["dark", "warm", "blue"].includes(savedTheme) ? savedTheme : null;
+        if (initialTheme !== null) {
+          const themeColors = { dark: "#0B0D10", warm: "#F6F3EA", blue: "#F7FAFF" };
+          document.documentElement.dataset.theme = initialTheme;
+          document.querySelector('meta[name="theme-color"]')
+            ?.setAttribute("content", themeColors[initialTheme]);
+        }
+      } catch {
+        // Storage が使えない環境でも、HTML の Blue 既定でそのまま起動する。
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Crest</title>
   </head>

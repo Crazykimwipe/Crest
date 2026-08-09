@@ -44,9 +44,12 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
   return (
     <main className="result-shell">
       <ThemeSwitcher theme={theme} onChange={onThemeChange} />
-      <div className="result-heading" aria-hidden="true">CREST</div>
+      <h1 id="result-title" className="result-heading">
+        <span aria-hidden="true">CREST</span>
+        <span className="visually-hidden">読了結果</span>
+      </h1>
 
-      <section className="result-body">
+      <section className="result-body" aria-labelledby="result-title">
         <svg
           className="result-terrain"
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
@@ -70,12 +73,12 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           稜線 = 予測した処理の重さ · 印 = 実際にブレーキを踏んだ位置
         </p>
 
-        <dl className="result-stats">
-          <div>
+        <dl className="result-stats result-stats--primary">
+          <div className="result-stat--primary">
             <dt>読了</dt>
             <dd>{formatDuration(summary.elapsedMs)}</dd>
           </div>
-          <div>
+          <div className="result-stat--primary">
             <dt>巡航</dt>
             <dd>
               {summary.finalSpeed.toFixed(2)}×
@@ -86,7 +89,7 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
               )}
             </dd>
           </div>
-          <div>
+          <div className="result-stat--primary">
             <dt>チャンク毎分</dt>
             <dd>
               {Math.round(summary.chunksPerMinute)}
@@ -97,11 +100,13 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
               )}
             </dd>
           </div>
-          <div>
+        </dl>
+        <dl className="result-stats result-stats--supporting">
+          <div className="result-stat--supporting">
             <dt>ブレーキ</dt>
             <dd>{summary.brakeCount}</dd>
           </div>
-          <div>
+          <div className="result-stat--supporting">
             <dt>自動化</dt>
             <dd>{automatizedCount}</dd>
           </div>

@@ -39,6 +39,12 @@ class ManualTiming {
   }
 }
 
+class InteractiveEventTarget extends EventTarget {
+  closest(selector: string): InteractiveEventTarget | null {
+    return selector.includes("button") ? this : null;
+  }
+}
+
 function keyboardEvent(type: "keydown" | "keyup", key: string, repeat = false): Event {
   const event = new Event(type, { cancelable: true });
   Object.defineProperties(event, {
@@ -104,6 +110,36 @@ describe("bindReaderInput", () => {
     target.dispatchEvent(keyboardEvent("keydown", "ArrowUp"));
 
     expect(calls).toEqual(["brake", "hold", "resume", "accelerate"]);
+    binding.destroy();
+  });
+
+  it("leaves pointer, Space, and ArrowUp events to an interactive control", () => {
+    const target = new InteractiveEventTarget();
+    const timing = new ManualTiming();
+    const calls: string[] = [];
+    const binding = bindReaderInput(target, {
+      brake: () => calls.push("brake"),
+      hold: () => calls.push("hold"),
+      resume: () => calls.push("resume"),
+      accelerate: () => calls.push("accelerate"),
+      swipeAccelerate: () => calls.push("swipeAccelerate"),
+    }, timing);
+    const spaceDown = keyboardEvent("keydown", " ");
+    const spaceUp = keyboardEvent("keyup", " ");
+    const arrowUp = keyboardEvent("keydown", "ArrowUp");
+
+    target.dispatchEvent(new Event("pointerdown"));
+    target.dispatchEvent(new Event("pointerup"));
+    target.dispatchEvent(spaceDown);
+    timing.advance(350);
+    target.dispatchEvent(spaceUp);
+    target.dispatchEvent(arrowUp);
+
+    expect(calls).toEqual([]);
+    expect(spaceDown.defaultPrevented).toBe(false);
+    expect(spaceUp.defaultPrevented).toBe(false);
+    expect(arrowUp.defaultPrevented).toBe(false);
+    expect(timing.vibrations).toEqual([]);
     binding.destroy();
   });
 

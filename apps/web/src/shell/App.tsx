@@ -7,7 +7,7 @@ import { createReaderLoop } from "../reader/loop.js";
 import type { ReaderChunk, ReaderFrameDriver, ReaderLoop, ReaderRenderer } from "../reader/loop.js";
 import { createDomReaderRenderer } from "../reader/renderer.js";
 import { createTerrainStripRenderer } from "../reader/terrain.js";
-import { createReaderChromeController } from "../reader/readerChrome.js";
+import { bindReaderChromeActivity, createReaderChromeController } from "../reader/readerChrome.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
 import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
@@ -21,7 +21,7 @@ import { loadFrequency, saveFrequency } from "../frequency/storage.js";
 import type { FrequencyExport } from "../frequency/table.js";
 import { detectLang } from "./detectLang.js";
 import { scheduleCompletionTransition } from "./completionTransition.js";
-import { applyTheme, resolveInitialTheme, THEME_STORAGE_KEY } from "./theme.js";
+import { applyTheme, THEME_STORAGE_KEY } from "./theme.js";
 import type { Theme } from "./theme.js";
 import { ResultScreen } from "./ResultScreen.js";
 import { sampleTextFor } from "./sampleText.js";
@@ -43,8 +43,12 @@ interface Result {
   previousMetrics: SessionMetrics | null;
 }
 
+export interface AppProps {
+  initialTheme?: Theme;
+}
+
 /** React はホーム/結果の状態とマウント・破棄のみを持つ。読書ループの中身には触らない。 */
-export function App(): JSX.Element {
+export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const interactionRoot = useRef<HTMLElement>(null);
   const readerRoot = useRef<HTMLDivElement>(null);
   const terrainRoot = useRef<HTMLDivElement>(null);
@@ -52,7 +56,7 @@ export function App(): JSX.Element {
   const profileRef = useRef<UserProfile | null>(null);
   const frequencyRef = useRef<FrequencyExport | undefined>(undefined);
 
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [text, setText] = useState("");
   const [langChoice, setLangChoice] = useState<"auto" | "ja" | "en">("auto");
   const [session, setSession] = useState<Session | null>(null);
@@ -60,14 +64,9 @@ export function App(): JSX.Element {
   const [isPreparing, setIsPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readerChromeVisible, setReaderChromeVisible] = useState(true);
+  const [readerAnnouncement, setReaderAnnouncement] = useState("");
 
   useEffect(() => {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    const prefersLight = matchMedia("(prefers-color-scheme: light)").matches;
-    const initial = resolveInitialTheme(prefersLight, stored);
-    setTheme(initial);
-    applyTheme(document.documentElement, initial);
-
     frequencyRef.current = loadFrequency(localStorage);
     workerRef.current = createEngineWorker();
     return () => {
@@ -158,7 +157,31 @@ export function App(): JSX.Element {
         );
       },
     }, renderer, frameDriver);
-    const input = bindReaderInput(inputTarget, loop, {
+    const announceSpeed = (action: string): void => {
+      setReaderAnnouncement(`${action}。現在の速さ ${loop.speed.toFixed(2)}倍`);
+    };
+    const input = bindReaderInput(inputTarget, {
+      brake(now): void {
+        loop.brake(now);
+        announceSpeed("ブレーキ");
+      },
+      hold(now): void {
+        loop.hold(now);
+        announceSpeed("停止");
+      },
+      resume(now): void {
+        loop.resume(now);
+        announceSpeed("再開");
+      },
+      accelerate(now): void {
+        loop.accelerate(now);
+        announceSpeed("ひとつ加速");
+      },
+      swipeAccelerate(now): void {
+        loop.swipeAccelerate(now);
+        announceSpeed("ひとつ加速");
+      },
+    }, {
       now: () => performance.now(),
       setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
       clearTimer: (handle) => clearTimeout(handle as number),
@@ -170,19 +193,23 @@ export function App(): JSX.Element {
       setVisible: setReaderChromeVisible,
       schedule: (callback, delayMs) => window.setTimeout(callback, delayMs),
       cancel: (handle) => window.clearTimeout(handle as number),
+      canHide: () => {
+        const focusedChrome = document.activeElement?.closest(".reader-chrome");
+        return focusedChrome === null || focusedChrome === undefined;
+      },
     });
-    const revealChrome = (): void => chrome.reveal();
-    inputTarget.addEventListener("pointerdown", revealChrome);
+    const chromeActivity = bindReaderChromeActivity(inputTarget, chrome);
 
     surface.focus();
     chrome.start();
     loop.start(performance.now());
+    setReaderAnnouncement(`読書を開始しました。現在の速さ ${loop.speed.toFixed(2)}倍`);
 
     return () => {
       // 中断(戻る)でも学習を取りこぼさない。onFinish 済みなら learned で弾かれる。
       if (completionTimer !== null) window.clearTimeout(completionTimer);
       learn(loop.events);
-      inputTarget.removeEventListener("pointerdown", revealChrome);
+      chromeActivity.destroy();
       chrome.destroy();
       input.destroy();
       loop.destroy();
@@ -273,18 +300,20 @@ export function App(): JSX.Element {
           aria-hidden={!readerChromeVisible}
         >
           <p className="reader-instruction">
-            押す: ブレーキ · 長押し: 文脈 · 上スワイプ / ↑: ひとつ速く
+            押す: ブレーキ · 長押し: 文脈 · 上へ / ↑: 速く
           </p>
           <button
             type="button"
             className="reader-back"
             tabIndex={readerChromeVisible ? 0 : -1}
             onClick={() => setSession(null)}
-            onPointerDown={(event) => event.stopPropagation()}
           >
             終える
           </button>
         </div>
+        <p className="visually-hidden" role="status" aria-live="polite">
+          {readerAnnouncement}
+        </p>
         <div
           ref={terrainRoot}
           className="reader-terrain-strip"
@@ -312,7 +341,7 @@ export function App(): JSX.Element {
   return (
     <main className="home-shell">
       <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
-      <div className="home-heading" aria-hidden="true">CREST</div>
+      <h1 className="home-heading">CREST</h1>
       <form className="home-form" onSubmit={handleSubmit}>
         <textarea
           className="home-textarea"

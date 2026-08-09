@@ -133,10 +133,12 @@ describe("createTerrainStripRenderer", () => {
     expect(outlineTrack?.className).toContain("reader-terrain-track--outline");
     expect(marker?.className).toBe("reader-terrain-current");
     expect(outlineSvg?.children[0]?.attributes.d).toMatch(/^M/);
-    expect(descendantsWithClass(outlineSvg, "reader-terrain-peak").length).toBeGreaterThanOrEqual(10);
+    expect(descendantsWithClass(outlineSvg, "reader-terrain-peak")).toHaveLength(11);
     expect(descendantsWithClass(root, "reader-terrain-label")).toHaveLength(0);
     expect(descendantsWithClass(root, "reader-terrain-progress")).toHaveLength(0);
     expect(textOf(status)).not.toContain("進捗");
+    expect(status?.attributes["aria-hidden"]).toBe("true");
+    expect(status?.attributes["role"]).toBeUndefined();
 
     renderer.render(0, 0, 1, "cruise");
     const startTransform = outlineTrack?.style.transform;
@@ -154,6 +156,17 @@ describe("createTerrainStripRenderer", () => {
     expect(root.children).toEqual([viewport, status]);
     expect(outlineTrack?.style.transform).toMatch(/^translate3d\(-84\.25%/);
     expect(completedTrack?.style.transform).toBe(outlineTrack?.style.transform);
+  });
+
+  it("marks exactly the heaviest quarter when terrain heights are tied", () => {
+    const { root } = createRoot();
+    const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
+    const terrain = Array.from({ length: 12 }, (_, index) => point(index, 300));
+
+    renderer.initialize(terrain, chunks(...terrain.map((item) => item.t0)), false);
+
+    const outlineSvg = root.children[0]?.children[2]?.children[0];
+    expect(descendantsWithClass(outlineSvg, "reader-terrain-peak")).toHaveLength(3);
   });
 
   it("updates speed-adjusted remaining time using only prebuilt digit transforms", () => {
