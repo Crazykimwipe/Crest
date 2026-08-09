@@ -5,6 +5,24 @@
 
 ## 2026-08-09
 
+- 終えたこと: `docs/next-task.md` C+D の読書中の手応えと情報整理を実装した。
+  - 通常モーションでは現在チャンクを進行に合わせて最大約4px上へ流し、opacityを
+    小さく減衰する。ブレーキ時は中央チャンクを沈ませ、地形の現在地を8px後ろへ引き、
+    事前生成済みの5段階transformでスプリング状に戻す
+  - reduced-motionでは追加の移動を行わず、既存のopacity応答だけを残す
+  - 読書開始2秒後にCREST・操作説明・「終える」をopacity/transformで隠し、
+    pointerdownで再表示する。非表示中はpointer-eventsを外して画面全域で復帰できる
+  - テーマ切替を読書画面から外し、ホームとリザルトだけに残した
+- 実ブラウザ検証:
+  - 390×844のreduced-motionで2秒後にheading/footer opacity 0、テーマ切替0件、
+    文章・地形・残り時間だけが残り、画面タップ後にheading/footer opacity 1へ復帰
+  - 通常モーションで文章のtransform/opacityが進行に合わせて変化し、ブレーキ直後の
+    中央チャンクopacityが0.951から0.72へ変化。95チャンクの地形高低差は72/80px
+  - 短い英文は開始から871msで、最終チャンク表示+420msの一拍を経て自然にリザルトへ遷移。
+    リザルトではテーマ切替が再表示され、console error/warnなし
+- 最終検証: pnpm 9.12.0固定でlint緑、engine 63 + web 107 = 170 tests緑、
+  production build緑、`git diff --check`緑。`packages/engine`の変更なし
+
 - 終えたこと: `docs/next-task.md` B の読書中地形を、説明ラベル付き二段ナビから
   横に流れる一本の地形へ作り直した。
   - 現在地は左30%に固定。走破済みは面、未読は輪郭線、`T0`上位25%程度は

@@ -1,6 +1,6 @@
 import type { TerrainPoint } from "@crest/engine";
 import { buildTerrainGeometry } from "../shell/terrainPath.js";
-import type { ReaderChunk } from "./loop.js";
+import type { ReaderChunk, ReaderState } from "./loop.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VIEW_WIDTH = 640;
@@ -10,6 +10,15 @@ const VISIBLE_CHUNKS = 22;
 const TRACK_START = "translate3d(0%, 0, 0)";
 const VISIBLE = "1";
 const HIDDEN = "0";
+const CURRENT_REST = "translate3d(0, 0, 0)";
+const BRAKE_MARKER_TRANSFORMS = [
+  "translate3d(-8px, 0, 0)",
+  "translate3d(-5px, 0, 0)",
+  "translate3d(1px, 0, 0)",
+  "translate3d(-1px, 0, 0)",
+  "translate3d(0.5px, 0, 0)",
+  CURRENT_REST,
+] as const;
 const DIGIT_TRANSFORMS = [
   "translate3d(0, 0em, 0)",
   "translate3d(0, -1em, 0)",
@@ -31,7 +40,7 @@ interface DigitSlot {
 
 export interface TerrainStripRenderer {
   initialize(terrain: readonly TerrainPoint[], chunks: readonly ReaderChunk[], reducedMotion: boolean): void;
-  render(index: number, progress: number, speed: number): void;
+  render(index: number, progress: number, speed: number, state: ReaderState): void;
   destroy(): void;
 }
 
@@ -173,6 +182,8 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
   let suffixPlannedMs: readonly number[] = [];
   let plannedMs: readonly number[] = [];
   let reduced = false;
+  let brakeFrame = 0;
+  let lastState: ReaderState = "idle";
   let lastIndex = -1;
   let lastRemainingSeconds = -1;
 
@@ -184,6 +195,8 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
     ): void {
       const document = root.ownerDocument;
       reduced = reducedMotion;
+      brakeFrame = 0;
+      lastState = "idle";
       const viewport = document.createElement("div");
       viewport.className = "reader-terrain-viewport";
       const moving = movingTrackGeometry(terrain.length);
@@ -237,7 +250,7 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       root.replaceChildren(viewport, status);
     },
 
-    render(index: number, progress: number, speed: number): void {
+    render(index: number, progress: number, speed: number, state: ReaderState): void {
       if (completedTrack === null || outlineTrack === null || futureCover === null || currentMarker === null) return;
       const boundedIndex = Math.max(0, Math.min(trackTransforms.length - 1, index));
       if (boundedIndex !== lastIndex) {
@@ -252,6 +265,17 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
           outlineTrack.style.transform = track;
         }
       }
+      if (!reduced) {
+        if (state === "braked") {
+          brakeFrame = lastState === "braked"
+            ? Math.min(BRAKE_MARKER_TRANSFORMS.length - 1, brakeFrame + 1)
+            : 0;
+        } else {
+          brakeFrame = BRAKE_MARKER_TRANSFORMS.length - 1;
+        }
+        currentMarker.style.transform = BRAKE_MARKER_TRANSFORMS[brakeFrame]!;
+      }
+      lastState = state;
 
       const boundedProgress = Math.max(0, Math.min(1, progress));
       const currentPlannedMs = plannedMs[boundedIndex] ?? 0;
@@ -281,6 +305,8 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       suffixPlannedMs = [];
       plannedMs = [];
       reduced = false;
+      brakeFrame = 0;
+      lastState = "idle";
       lastIndex = -1;
       lastRemainingSeconds = -1;
     },

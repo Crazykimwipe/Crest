@@ -138,17 +138,17 @@ describe("createTerrainStripRenderer", () => {
     expect(descendantsWithClass(root, "reader-terrain-progress")).toHaveLength(0);
     expect(textOf(status)).not.toContain("進捗");
 
-    renderer.render(0, 0, 1);
+    renderer.render(0, 0, 1, "cruise");
     const startTransform = outlineTrack?.style.transform;
     expect(startTransform).toMatch(/^translate3d\(15\.75%/);
     expect(completedTrack?.style.transform).toBe(startTransform);
-    expect(marker?.style.transform).toBe("");
+    expect(marker?.style.transform).toBe("translate3d(0, 0, 0)");
 
-    renderer.render(20, 0.5, 1);
+    renderer.render(20, 0.5, 1, "cruise");
     const writesAtMiddle = outlineTrack?.style.transformWrites;
-    renderer.render(20, 0.5, 1);
+    renderer.render(20, 0.5, 1, "cruise");
     expect(outlineTrack?.style.transformWrites).toBe(writesAtMiddle);
-    renderer.render(40, 1, 1);
+    renderer.render(40, 1, 1, "finished");
 
     expect(document.elementsCreated).toBe(nodesBefore);
     expect(root.children).toEqual([viewport, status]);
@@ -169,11 +169,11 @@ describe("createTerrainStripRenderer", () => {
     const status = root.children[1];
     const reels = descendantsWithClass(status, "reader-terrain-digit-reel");
 
-    renderer.render(0, 0, 1);
+    renderer.render(0, 0, 1, "cruise");
     const transformsAtNormalSpeed = reels.map((reel) => reel.style.transform);
-    renderer.render(1, 0.5, 1);
+    renderer.render(1, 0.5, 1, "cruise");
     const transformsHalfway = reels.map((reel) => reel.style.transform);
-    renderer.render(1, 0.5, 0.5);
+    renderer.render(1, 0.5, 0.5, "cruise");
     const transformsAtHalfSpeed = reels.map((reel) => reel.style.transform);
 
     expect(textOf(status)).toContain("残り ");
@@ -189,7 +189,7 @@ describe("createTerrainStripRenderer", () => {
     const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
 
     renderer.initialize([point(0, 300), point(1, 300)], chunks(300, 300), true);
-    renderer.render(1, 0, 1);
+    renderer.render(1, 0, 1, "braked");
 
     const [completedTrack, futureCover, outlineTrack, marker] = root.children[0]?.children ?? [];
     expect(completedTrack?.style.transform).toBe("");
@@ -206,10 +206,10 @@ describe("createTerrainStripRenderer", () => {
 
     renderer.initialize([], [], false);
     const created = document.elementsCreated;
-    renderer.render(0, 0, 1);
+    renderer.render(0, 0, 1, "cruise");
 
     expect(document.elementsCreated).toBe(created);
-    expect(root.children[0]?.children[3]?.style.transform).toBe("");
+    expect(root.children[0]?.children[3]?.style.transform).toBe("translate3d(0, 0, 0)");
     expect(textOf(root.children[1])).toContain("残り ");
   });
 
@@ -218,8 +218,24 @@ describe("createTerrainStripRenderer", () => {
     const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
 
     renderer.initialize([point(0, 300)], chunks(300), false);
-    renderer.render(0, 0, 1);
+    renderer.render(0, 0, 1, "cruise");
 
-    expect(root.children[0]?.children[3]?.style.transform).toBe("");
+    expect(root.children[0]?.children[3]?.style.transform).toBe("translate3d(0, 0, 0)");
+  });
+
+  it("pulls the fixed current point backward on brake and settles without moving the path", () => {
+    const { root } = createRoot();
+    const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
+    renderer.initialize([point(0, 200), point(1, 800), point(2, 300)], chunks(200, 800, 300), false);
+    const [, , outlineTrack, marker] = root.children[0]?.children ?? [];
+
+    renderer.render(1, 0, 1, "cruise");
+    const trackTransform = outlineTrack?.style.transform;
+    renderer.render(1, 0, 1, "braked");
+    expect(marker?.style.transform).toBe("translate3d(-8px, 0, 0)");
+    for (let frame = 0; frame < 6; frame += 1) renderer.render(1, 0, 1, "braked");
+
+    expect(marker?.style.transform).toBe("translate3d(0, 0, 0)");
+    expect(outlineTrack?.style.transform).toBe(trackTransform);
   });
 });

@@ -7,6 +7,7 @@ import { createReaderLoop } from "../reader/loop.js";
 import type { ReaderChunk, ReaderFrameDriver, ReaderLoop, ReaderRenderer } from "../reader/loop.js";
 import { createDomReaderRenderer } from "../reader/renderer.js";
 import { createTerrainStripRenderer } from "../reader/terrain.js";
+import { createReaderChromeController } from "../reader/readerChrome.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
 import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
@@ -58,6 +59,7 @@ export function App(): JSX.Element {
   const [result, setResult] = useState<Result | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [readerChromeVisible, setReaderChromeVisible] = useState(true);
 
   useEffect(() => {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -130,7 +132,7 @@ export function App(): JSX.Element {
       },
       render(index, progress, state, speed): void {
         textRenderer.render(index, progress, state, speed);
-        terrainRenderer.render(index, progress, speed);
+        terrainRenderer.render(index, progress, speed, state);
       },
       destroy(): void {
         textRenderer.destroy();
@@ -164,14 +166,24 @@ export function App(): JSX.Element {
         if (typeof navigator.vibrate === "function") navigator.vibrate(durationMs);
       },
     });
+    const chrome = createReaderChromeController({
+      setVisible: setReaderChromeVisible,
+      schedule: (callback, delayMs) => window.setTimeout(callback, delayMs),
+      cancel: (handle) => window.clearTimeout(handle as number),
+    });
+    const revealChrome = (): void => chrome.reveal();
+    inputTarget.addEventListener("pointerdown", revealChrome);
 
     surface.focus();
+    chrome.start();
     loop.start(performance.now());
 
     return () => {
       // 中断(戻る)でも学習を取りこぼさない。onFinish 済みなら learned で弾かれる。
       if (completionTimer !== null) window.clearTimeout(completionTimer);
       learn(loop.events);
+      inputTarget.removeEventListener("pointerdown", revealChrome);
+      chrome.destroy();
       input.destroy();
       loop.destroy();
     };
@@ -211,6 +223,7 @@ export function App(): JSX.Element {
           return;
         }
         setResult(null);
+        setReaderChromeVisible(true);
         setSession({
           textId: `session-${Date.now()}`,
           lang,
@@ -242,8 +255,12 @@ export function App(): JSX.Element {
   if (session !== null) {
     return (
       <main ref={interactionRoot} className="reader-shell">
-        <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
-        <div className="reader-heading" aria-hidden="true">CREST</div>
+        <div
+          className={`reader-heading reader-chrome reader-chrome--top${readerChromeVisible ? "" : " reader-chrome--hidden"}`}
+          aria-hidden="true"
+        >
+          CREST
+        </div>
         <div
           ref={readerRoot}
           className="reader-viewport"
@@ -251,11 +268,15 @@ export function App(): JSX.Element {
           role="region"
           aria-label="適応型リーダー"
         />
-        <div className="reader-footer">
+        <div
+          className={`reader-footer reader-chrome reader-chrome--bottom${readerChromeVisible ? "" : " reader-chrome--hidden"}`}
+          aria-hidden={!readerChromeVisible}
+        >
           <p className="reader-instruction">押すとブレーキ · 長押しで文脈を開く</p>
           <button
             type="button"
             className="reader-back"
+            tabIndex={readerChromeVisible ? 0 : -1}
             onClick={() => setSession(null)}
             onPointerDown={(event) => event.stopPropagation()}
           >
