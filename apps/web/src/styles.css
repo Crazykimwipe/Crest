@@ -43,6 +43,12 @@ body {
   background: var(--crest-bg);
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 button,
 input,
 textarea {
@@ -66,30 +72,61 @@ textarea {
 
 .reader-shell {
   --reader-padding: clamp(1.25rem, 4vw, 3rem);
+  --reader-inline-padding: max(var(--reader-padding), env(safe-area-inset-left), env(safe-area-inset-right));
+  --reader-block-start-padding: max(var(--reader-padding), env(safe-area-inset-top));
+  --reader-block-end-padding: max(var(--reader-padding), env(safe-area-inset-bottom));
+  --reader-terrain-height: 136px;
   /* 100vh は iOS ではブラウザ UI を除いた大きい方の高さになり、下端が隠れる。 */
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   /*
     ジェスチャー面は画面全体(design-spec §5.3「画面のどこでも押せる」)。
     touch-action を中央のテキスト領域にしか置いていないと、余白や地形の上での
     上スワイプをブラウザがスクロールや URL バーの開閉として奪い、
     加速のジェスチャーが届かない。シェル全体で保護する。
   */
-  touch-action: none;
+  touch-action: pinch-zoom;
   overscroll-behavior: none;
   display: grid;
-  grid-template-rows: auto 1fr auto 104px;
+  grid-template-rows: auto minmax(0, 1fr) var(--reader-terrain-height);
   box-sizing: border-box;
-  padding: var(--reader-padding);
+  padding: var(--reader-block-start-padding) var(--reader-inline-padding) var(--reader-block-end-padding);
   background: var(--crest-bg);
   color: var(--crest-text);
+  overflow: hidden;
+  position: relative;
 }
 
 .reader-heading {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: var(--crest-accent);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.22em;
+}
+
+.reader-help {
+  min-width: 4.25rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--crest-text) 22%, transparent);
+  border-radius: 999px;
+  color: var(--crest-text);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.reader-help:hover,
+.reader-help:focus-visible,
+.reader-help[aria-expanded="true"] {
+  border-color: var(--crest-accent);
+  color: var(--crest-accent);
 }
 
 .reader-viewport {
@@ -97,12 +134,13 @@ textarea {
   --chunk-size: clamp(1.3rem, 3vw, 2.4rem);
   position: relative;
   width: min(60rem, 100%);
-  min-height: 18rem;
-  align-self: center;
+  height: 100%;
+  min-height: 0;
+  align-self: stretch;
   justify-self: center;
   overflow: hidden;
   outline: none;
-  touch-action: none;
+  touch-action: pinch-zoom;
   user-select: none;
   cursor: default;
 }
@@ -149,15 +187,21 @@ textarea {
 }
 
 .reader-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(0.75rem, 3vw, 1.5rem);
-  /* 地形ストリップの上へ食い込まないよう、行として場所を確保する。 */
-  min-height: 2.25rem;
-  padding-block-end: 0.5rem;
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 5;
+  inset-inline-start: 50%;
+  bottom: calc(var(--reader-terrain-height) + var(--reader-block-end-padding) + 0.5rem);
+  width: min(42rem, calc(100% - var(--reader-inline-padding) - var(--reader-inline-padding)));
+  box-sizing: border-box;
+  transform: translate3d(-50%, 0, 0);
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem clamp(1rem, 3vw, 1.5rem);
+  background: color-mix(in srgb, var(--crest-bg) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crest-text) 16%, transparent);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--crest-text) 10%, transparent);
+  backdrop-filter: blur(16px);
 }
 
 .reader-chrome {
@@ -175,29 +219,66 @@ textarea {
 }
 
 .reader-chrome--bottom.reader-chrome--hidden {
-  transform: translate3d(0, 2rem, 0);
+  transform: translate3d(-50%, 2rem, 0);
   opacity: 0;
 }
 
-.reader-instruction {
+.reader-guide-title,
+.reader-guide-note {
   margin: 0;
+  text-align: center;
+}
+
+.reader-guide-title {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+
+.reader-instruction {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
   color: var(--crest-accent);
   text-align: center;
-  font-size: 0.78rem;
-  line-height: 1.5;
+}
+
+.reader-instruction > span {
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.55rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--crest-accent) 24%, transparent);
+  border-radius: 0.65rem;
+}
+
+.reader-instruction strong {
+  font-size: 0.76rem;
   letter-spacing: 0.04em;
 }
 
+.reader-instruction small {
+  color: var(--crest-text);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.reader-guide-note {
+  font-size: 0.7rem;
+  line-height: 1.4;
+  opacity: 0.68;
+}
+
 .reader-back {
-  flex: 0 0 auto;
+  justify-self: center;
+  min-height: 2.75rem;
   background: none;
-  border: none;
+  border: 0;
   color: var(--crest-text);
   opacity: 0.65;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   letter-spacing: 0.04em;
   cursor: pointer;
-  padding: 0.5rem;
+  padding: 0.55rem 0.8rem;
   white-space: nowrap;
 }
 
@@ -206,12 +287,43 @@ textarea {
   opacity: 1;
 }
 
+.reader-feedback {
+  position: absolute;
+  z-index: 6;
+  inset-inline-start: 50%;
+  inset-block-start: 62%;
+  max-width: calc(100% - var(--reader-inline-padding) - var(--reader-inline-padding));
+  margin: 0;
+  transform: translate3d(-50%, 0, 0);
+  padding: 0.55rem 0.8rem;
+  background: color-mix(in srgb, var(--crest-bg) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crest-accent) 28%, transparent);
+  border-radius: 999px;
+  color: var(--crest-accent);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 1;
+  transition: transform 180ms ease, opacity 160ms ease;
+}
+
+.reader-feedback--guide-visible {
+  inset-block-start: calc(var(--reader-block-start-padding) + 3.25rem);
+}
+
+.reader-feedback--hidden {
+  transform: translate3d(-50%, 0.75rem, 0);
+  opacity: 0;
+}
+
 .reader-terrain-strip {
   position: relative;
-  height: 104px;
-  width: calc(100% + 2 * var(--reader-padding));
-  margin-inline: calc(0px - var(--reader-padding));
-  margin-bottom: calc(0px - var(--reader-padding));
+  height: var(--reader-terrain-height);
+  width: calc(100% + var(--reader-inline-padding) + var(--reader-inline-padding));
+  margin-inline: calc(0px - var(--reader-inline-padding));
+  margin-bottom: calc(0px - var(--reader-block-end-padding));
   overflow: hidden;
 }
 
@@ -219,13 +331,14 @@ textarea {
   position: absolute;
   inset-block-start: 0;
   inset-inline: 0;
-  height: 80px;
+  height: 96px;
   overflow: hidden;
 }
 
 .reader-terrain-track {
   position: absolute;
-  inset-block: 0;
+  inset-block-start: 1.2rem;
+  inset-block-end: 0;
   inset-inline-start: 0;
   transform-origin: left center;
   will-change: transform;
@@ -273,7 +386,8 @@ textarea {
 .reader-terrain-future-cover {
   position: absolute;
   z-index: 1;
-  inset-block: 0;
+  inset-block-start: 1.2rem;
+  inset-block-end: 0;
   inset-inline-start: 30%;
   inset-inline-end: 0;
   background: var(--crest-bg);
@@ -297,6 +411,13 @@ textarea {
   pointer-events: none;
   will-change: transform;
   transition: transform 70ms cubic-bezier(0.2, 0.9, 0.3, 1.35);
+  padding-inline-start: 0.35rem;
+  padding-block-start: 1.15rem;
+  box-sizing: border-box;
+  color: var(--crest-accent);
+  font-size: 0.65rem;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .reader-terrain-current--reduced {
@@ -305,29 +426,52 @@ textarea {
   transition: none;
 }
 
+.reader-terrain-label {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 0;
+  inset-inline-end: var(--reader-inline-padding);
+  color: var(--crest-text);
+  font-size: 0.65rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  opacity: 0.62;
+  pointer-events: none;
+}
+
 .reader-terrain-status {
   position: absolute;
   z-index: 1;
-  inset-block-end: 0.2rem;
-  inset-inline-end: var(--reader-padding);
+  inset-block-end: 0;
+  inset-inline: var(--reader-inline-padding);
   color: var(--crest-text);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: baseline;
-  gap: 0.8rem;
-  font-size: 0.72rem;
+  gap: clamp(0.45rem, 3vw, 1.25rem);
+  font-size: clamp(0.7rem, 2.4vw, 0.86rem);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.015em;
   pointer-events: none;
 }
 
 .reader-terrain-speed {
+  order: 3;
   color: var(--crest-accent);
   font-weight: 700;
-  opacity: 0.94;
+  text-align: end;
 }
 
 .reader-terrain-remaining {
-  opacity: 0.65;
+  order: 1;
+  font-size: 1.06em;
+  font-weight: 700;
+}
+
+.reader-terrain-progress {
+  order: 2;
+  text-align: center;
+  opacity: 0.78;
 }
 
 .reader-terrain-digit {
@@ -363,31 +507,93 @@ textarea {
 /* --- ホーム画面 --- */
 
 .home-shell {
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: var(--crest-visible-viewport-height, 100dvh);
   display: grid;
   grid-template-rows: auto 1fr;
   box-sizing: border-box;
-  padding: clamp(1.25rem, 4vw, 3rem);
+  padding:
+    max(clamp(1rem, 3vw, 2.25rem), env(safe-area-inset-top))
+    max(clamp(1rem, 3vw, 2.25rem), env(safe-area-inset-right))
+    max(clamp(1rem, 3vw, 2.25rem), env(safe-area-inset-bottom))
+    max(clamp(1rem, 3vw, 2.25rem), env(safe-area-inset-left));
   background: var(--crest-bg);
   color: var(--crest-text);
-  gap: clamp(1.5rem, 4vh, 3rem);
+  gap: clamp(1.25rem, 3vh, 2.5rem);
+  overflow-x: hidden;
 }
 
-.home-heading {
+.home-header {
+  width: min(70rem, 100%);
+  min-height: 2.75rem;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+}
+
+.home-brand {
   margin: 0;
   color: var(--crest-accent);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.22em;
+}
+
+.home-layout {
+  grid-row: 2;
+  width: min(70rem, 100%);
   justify-self: center;
+  align-self: center;
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.82fr) minmax(24rem, 1.18fr);
+  align-items: center;
+  gap: clamp(2.25rem, 7vw, 6.5rem);
+}
+
+.home-intro {
+  display: grid;
+  gap: 1rem;
+}
+
+.home-eyebrow {
+  margin: 0;
+  color: var(--crest-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.home-heading {
+  margin: 0;
+  max-width: 11em;
+  font-size: clamp(2rem, 4.6vw, 4rem);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.home-heading > span,
+.home-lead > span {
+  display: block;
+}
+
+.home-heading > span {
+  white-space: nowrap;
+}
+
+.home-lead {
+  max-width: 31rem;
+  margin: 0;
+  font-size: clamp(0.92rem, 1.5vw, 1.05rem);
+  line-height: 1.85;
+  opacity: 0.74;
 }
 
 .theme-switcher {
   position: fixed;
   z-index: 10;
-  inset-block-start: clamp(0.75rem, 2vw, 1.25rem);
-  inset-inline-end: clamp(0.75rem, 2vw, 1.25rem);
+  inset-block-start: max(clamp(0.75rem, 2vw, 1.25rem), env(safe-area-inset-top));
+  inset-inline-end: max(clamp(0.75rem, 2vw, 1.25rem), env(safe-area-inset-right));
   display: flex;
   gap: 0.16rem;
   padding: 0.18rem;
@@ -398,7 +604,7 @@ textarea {
 }
 
 .theme-option {
-  min-height: 1.75rem;
+  min-height: 2.25rem;
   background: transparent;
   border: 0;
   border-radius: 999px;
@@ -422,28 +628,47 @@ textarea {
 }
 
 .home-form {
-  width: min(48rem, 100%);
-  justify-self: center;
-  align-self: center;
+  width: 100%;
+  box-sizing: border-box;
   display: grid;
+  gap: 0.8rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: color-mix(in srgb, var(--crest-bg) 88%, var(--crest-text));
+  border: 1px solid color-mix(in srgb, var(--crest-text) 14%, transparent);
+  border-radius: 1.25rem;
+  box-shadow: 0 1.25rem 4rem color-mix(in srgb, var(--crest-text) 8%, transparent);
+}
+
+.home-input-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 1rem;
+}
+
+.home-label {
+  font-size: 0.84rem;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+}
+
+.home-character-count {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.56;
 }
 
 .home-textarea {
   width: 100%;
-  /*
-    iOS ではキーボードが出ても viewport は縮まないため、固定の高さだと
-    「読む」「サンプルで試す」がキーボードの下へ隠れる。可視領域に応じて縮める。
-  */
-  min-height: min(14rem, 34dvh);
+  min-height: clamp(12rem, 34dvh, 18rem);
   box-sizing: border-box;
   resize: vertical;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--crest-text) 25%, transparent);
-  border-radius: 0.5rem;
-  padding: 1rem;
-  font-size: 1.05rem;
-  line-height: 1.7;
+  border: 1px solid color-mix(in srgb, var(--crest-text) 22%, transparent);
+  border-radius: 0.8rem;
+  padding: 0.9rem 1rem;
+  font-size: max(1rem, 16px);
+  line-height: 1.65;
 }
 
 .home-textarea:focus-visible {
@@ -456,13 +681,46 @@ textarea {
   opacity: 0.65;
 }
 
+.home-input-help,
+.home-preparing {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  opacity: 0.6;
+}
+
+.home-preparing {
+  color: var(--crest-accent);
+  text-align: center;
+  opacity: 1;
+}
+
+.home-lang-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.home-lang-fieldset legend {
+  float: inline-start;
+  padding: 0;
+  font-size: 0.72rem;
+  opacity: 0.6;
+}
+
 .home-lang {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
 .home-lang-option {
+  min-height: 2.5rem;
   background: none;
   border: 1px solid color-mix(in srgb, var(--crest-text) 25%, transparent);
   border-radius: 999px;
@@ -480,19 +738,20 @@ textarea {
 }
 
 .home-actions {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.75rem;
+  margin-top: 0.2rem;
 }
 
 .home-submit,
-.home-sample {
-  min-width: 10rem;
+.home-sample,
+.home-keyboard-close {
+  min-height: 3.25rem;
   border-radius: 999px;
-  padding: 0.85rem 2rem;
-  font-size: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -509,8 +768,19 @@ textarea {
   border: 1px solid var(--crest-accent);
 }
 
+.home-keyboard-close {
+  background: transparent;
+  color: var(--crest-text);
+  border: 1px solid color-mix(in srgb, var(--crest-text) 24%, transparent);
+}
+
+.home-keyboard-close[hidden] {
+  display: none;
+}
+
 .home-submit:disabled,
-.home-sample:disabled {
+.home-sample:disabled,
+.home-keyboard-close:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -523,15 +793,146 @@ textarea {
   font-size: 0.85rem;
 }
 
-@media (min-width: 48rem) and (min-height: 42rem) {
+@media (max-width: 47.99rem) {
+  .theme-option {
+    min-height: 2.75rem;
+  }
+
+  .home-shell {
+    gap: 0.75rem;
+  }
+
+  .home-layout {
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .home-intro {
+    gap: 0.55rem;
+  }
+
+  .home-heading {
+    max-width: 12em;
+    font-size: clamp(1.85rem, 9vw, 2.7rem);
+  }
+
+  .home-heading > span:nth-child(2),
+  .home-heading > span:nth-child(3) {
+    display: inline;
+  }
+
+  .home-lead {
+    font-size: 0.88rem;
+    line-height: 1.7;
+  }
+
+  .home-form {
+    border-radius: 1rem;
+  }
+
   .home-textarea {
-    min-height: min(18rem, 40dvh);
+    min-height: clamp(10rem, 27dvh, 14rem);
+    resize: none;
+  }
+
+  .home-lang-option,
+  .home-submit,
+  .home-sample,
+  .home-keyboard-close {
+    min-height: 2.75rem;
+  }
+
+  .home-shell--editing {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    inset-block-start: var(--crest-visible-viewport-top, 0px);
+    height: var(--crest-visible-viewport-height, 100dvh);
+    min-height: 0;
+    padding:
+      max(0.75rem, env(safe-area-inset-top))
+      max(0.75rem, env(safe-area-inset-right))
+      max(0.35rem, env(safe-area-inset-bottom))
+      max(0.75rem, env(safe-area-inset-left));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .home-shell--editing .home-header,
+  .home-shell--editing .home-intro,
+  .home-shell--editing .home-lang-fieldset,
+  .home-shell--editing .home-input-help,
+  .home-shell--editing .home-sample,
+  .home-shell--editing .theme-switcher {
+    display: none;
+  }
+
+  .home-shell--editing .home-layout {
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    display: block;
+  }
+
+  .home-shell--editing .home-form {
+    height: 100%;
+    min-height: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    grid-template-rows: auto minmax(7.5rem, 1fr) auto auto;
+    align-content: stretch;
+  }
+
+  .home-shell--editing .home-textarea {
+    min-height: 7.5rem;
+    height: 100%;
+    max-height: none;
+  }
+
+  .home-shell--editing .home-actions {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: 0;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    margin: 0.15rem -0.15rem 0;
+    padding: 0.55rem 0.15rem max(0.25rem, env(safe-area-inset-bottom));
+    background: var(--crest-bg);
   }
 }
 
 @media (max-width: 22.5rem) {
-  .home-heading {
-    justify-self: start;
+  .home-lang-fieldset {
+    display: grid;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .home-lang-fieldset legend {
+    float: none;
+  }
+
+  .home-lang {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .home-lang-option {
+    padding-inline: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .home-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-shell--editing .home-actions {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   }
 }
 
@@ -539,6 +940,7 @@ textarea {
   .reader-layer,
   .reader-chunk,
   .reader-chrome,
+  .reader-feedback,
   .reader-terrain-track,
   .reader-terrain-current,
   .reader-terrain-future-cover {
@@ -552,9 +954,13 @@ textarea {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   box-sizing: border-box;
-  padding: clamp(1.25rem, 4vw, 3rem);
+  padding:
+    max(clamp(1.25rem, 4vw, 3rem), env(safe-area-inset-top))
+    max(clamp(1.25rem, 4vw, 3rem), env(safe-area-inset-right))
+    max(clamp(1.25rem, 4vw, 3rem), env(safe-area-inset-bottom))
+    max(clamp(1.25rem, 4vw, 3rem), env(safe-area-inset-left));
   background: var(--crest-bg);
   color: var(--crest-text);
   gap: clamp(1.5rem, 4vh, 3rem);
@@ -562,10 +968,37 @@ textarea {
 
 .result-heading {
   margin: 0;
+  font-size: clamp(1.8rem, 6vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.result-heading:focus {
+  outline: none;
+}
+
+.result-header {
+  width: min(48rem, 100%);
+  justify-self: center;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.result-brand {
+  margin: 0 0 0.4rem;
   color: var(--crest-accent);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.22em;
+}
+
+.result-summary {
+  max-width: 34rem;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  opacity: 0.68;
 }
 
 .result-body {
@@ -603,7 +1036,8 @@ textarea {
   text-align: center;
   font-size: 0.75rem;
   letter-spacing: 0.03em;
-  opacity: 0.65;
+  line-height: 1.55;
+  opacity: 0.68;
 }
 
 .result-stats {
@@ -663,6 +1097,7 @@ textarea {
 
 .result-back {
   justify-self: center;
+  min-height: 2.75rem;
   background: none;
   border: 1px solid var(--crest-accent);
   color: var(--crest-accent);
@@ -670,4 +1105,84 @@ textarea {
   padding: 0.6rem 1.8rem;
   font-size: 0.85rem;
   cursor: pointer;
+}
+
+@media (max-width: 36rem) {
+  .reader-shell {
+    --reader-padding: 1rem;
+    --reader-terrain-height: 132px;
+  }
+
+  .reader-footer {
+    bottom: calc(var(--reader-terrain-height) + var(--reader-block-end-padding) + 0.25rem);
+  }
+
+  .reader-feedback {
+    max-width: calc(100% - var(--reader-inline-padding) - var(--reader-inline-padding));
+    font-size: 0.7rem;
+    white-space: normal;
+  }
+
+  .reader-terrain-status {
+    inset-inline: var(--reader-inline-padding);
+  }
+
+  .reader-terrain-label {
+    inset-inline-end: var(--reader-inline-padding);
+  }
+
+  .result-shell {
+    gap: 1.25rem;
+  }
+
+  .result-body {
+    gap: 1rem;
+  }
+
+  .result-stats--primary {
+    gap: 0.35rem;
+  }
+
+  .result-stats dt {
+    font-size: 0.65rem;
+  }
+}
+
+@media (max-height: 36rem) {
+  .reader-shell {
+    --reader-terrain-height: 112px;
+  }
+
+  .reader-footer {
+    bottom: calc(var(--reader-terrain-height) + var(--reader-block-end-padding) - 0.25rem);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: 0.65rem;
+  }
+
+  .reader-guide-title,
+  .reader-guide-note {
+    display: none;
+  }
+
+  .reader-instruction > span {
+    padding-block: 0.35rem;
+  }
+
+  .reader-back {
+    padding-inline: 0.5rem;
+  }
+
+  .reader-terrain-viewport {
+    height: 76px;
+  }
+
+  .reader-feedback {
+    inset-block-start: 55%;
+  }
+
+  .reader-feedback--guide-visible {
+    inset-block-start: calc(var(--reader-block-start-padding) + 3.25rem);
+  }
 }

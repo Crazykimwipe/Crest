@@ -1,4 +1,5 @@
-export const CHROME_VISIBLE_MS = 2_000;
+export const INITIAL_CHROME_VISIBLE_MS = 6_000;
+export const CHROME_VISIBLE_MS = 2_500;
 
 export interface ReaderChromeDependencies {
   setVisible(visible: boolean): void;
@@ -40,30 +41,38 @@ export function createReaderChromeController(
   dependencies: ReaderChromeDependencies,
 ): ReaderChromeController {
   let hideTimer: unknown = null;
+  let initialGuidePending = false;
 
-  const scheduleHide = (): void => {
+  const scheduleHide = (delayMs: number, isInitialGuide = false): void => {
     if (hideTimer !== null) dependencies.cancel(hideTimer);
     hideTimer = dependencies.schedule(() => {
       hideTimer = null;
+      if (isInitialGuide) initialGuidePending = false;
       if (dependencies.canHide?.() === false) {
-        scheduleHide();
+        scheduleHide(CHROME_VISIBLE_MS);
         return;
       }
       dependencies.setVisible(false);
-    }, CHROME_VISIBLE_MS);
+    }, delayMs);
   };
 
   const reveal = (): void => {
     dependencies.setVisible(true);
-    scheduleHide();
+    if (initialGuidePending) return;
+    scheduleHide(CHROME_VISIBLE_MS);
   };
 
   return {
-    start: reveal,
+    start(): void {
+      initialGuidePending = true;
+      dependencies.setVisible(true);
+      scheduleHide(INITIAL_CHROME_VISIBLE_MS, true);
+    },
     reveal,
     destroy(): void {
       if (hideTimer !== null) dependencies.cancel(hideTimer);
       hideTimer = null;
+      initialGuidePending = false;
     },
   };
 }

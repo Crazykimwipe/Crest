@@ -17,6 +17,7 @@ describe("ResultScreen", () => {
         events={events}
         automatizedCount={2}
         previousMetrics={null}
+        completed={true}
         theme="blue"
         onThemeChange={vi.fn()}
         onBack={vi.fn()}
@@ -24,8 +25,48 @@ describe("ResultScreen", () => {
     );
 
     expect(html).toContain('<h1 id="result-title" class="result-heading"');
+    expect(html).toContain("読み切りました");
+    expect(html).toContain("次の文章の開始速度を調整しました");
     expect(html).toContain('aria-labelledby="result-title"');
     expect(html.match(/result-stat--primary/g)).toHaveLength(3);
     expect(html.match(/result-stat--supporting/g)).toHaveLength(2);
+  });
+
+  it("does not claim that an interrupted session changed the next starting speed", () => {
+    const html = renderToStaticMarkup(
+      <ResultScreen
+        terrain={[]}
+        events={events}
+        automatizedCount={0}
+        previousMetrics={{ finalSpeed: 1.5, chunksPerMinute: 60 }}
+        completed={false}
+        theme="blue"
+        onThemeChange={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("ここまでの反応を記録しました");
+    expect(html).toContain("読み切ると、次の開始速度に反映します");
+    expect(html).not.toContain("前回比");
+  });
+
+  it("uses truthful copy when a completed session contains no brake", () => {
+    const html = renderToStaticMarkup(
+      <ResultScreen
+        terrain={[]}
+        events={events}
+        automatizedCount={0}
+        previousMetrics={null}
+        completed={true}
+        theme="blue"
+        onThemeChange={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("今回の読み方をもとに");
+    expect(html).not.toContain("押した位置をもとに");
+    expect(html).toContain("ゆっくりにした回数");
   });
 });

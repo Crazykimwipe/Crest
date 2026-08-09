@@ -115,7 +115,7 @@ function createRoot(): { document: FakeDocument; root: FakeElement } {
 }
 
 describe("createTerrainStripRenderer", () => {
-  it("builds one flowing ridge with a fixed current point and no explanatory labels", () => {
+  it("builds one flowing ridge and explains its current point and meaning", () => {
     const { document, root } = createRoot();
     const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
     const terrain = Array.from({ length: 41 }, (_, index) =>
@@ -134,9 +134,11 @@ describe("createTerrainStripRenderer", () => {
     expect(marker?.className).toBe("reader-terrain-current");
     expect(outlineSvg?.children[0]?.attributes.d).toMatch(/^M/);
     expect(descendantsWithClass(outlineSvg, "reader-terrain-peak")).toHaveLength(11);
-    expect(descendantsWithClass(root, "reader-terrain-label")).toHaveLength(0);
-    expect(descendantsWithClass(root, "reader-terrain-progress")).toHaveLength(0);
-    expect(textOf(status)).not.toContain("進捗");
+    expect(descendantsWithClass(root, "reader-terrain-label")).toHaveLength(1);
+    expect(textOf(descendantsWithClass(root, "reader-terrain-label")[0])).toContain("山が高いほど");
+    expect(textOf(marker)).toContain("いま");
+    expect(descendantsWithClass(root, "reader-terrain-progress")).toHaveLength(1);
+    expect(textOf(status)).toContain("進み具合 ");
     expect(status?.attributes["aria-hidden"]).toBe("true");
     expect(status?.attributes["role"]).toBeUndefined();
 
@@ -189,9 +191,9 @@ describe("createTerrainStripRenderer", () => {
     renderer.render(1, 0.5, 0.5, "cruise");
     const transformsAtHalfSpeed = reels.map((reel) => reel.style.transform);
 
-    expect(textOf(status)).toContain("速さ ");
-    expect(textOf(status)).toContain("×残り ");
-    expect(reels).toHaveLength(8);
+    expect(textOf(status)).toContain("あと ");
+    expect(textOf(status)).toContain("いまの速さ ");
+    expect(reels).toHaveLength(11);
     expect(transformsHalfway).not.toEqual(transformsAtNormalSpeed);
     expect(transformsAtHalfSpeed).not.toEqual(transformsHalfway);
     expect(document.elementsCreated).toBe(created);
@@ -242,7 +244,7 @@ describe("createTerrainStripRenderer", () => {
 
     expect(document.elementsCreated).toBe(created);
     expect(root.children[0]?.children[3]?.style.transform).toBe("translate3d(0, 0, 0)");
-    expect(textOf(root.children[1])).toContain("残り ");
+    expect(textOf(root.children[1])).toContain("あと ");
   });
 
   it("centres the marker for a single terrain point", () => {

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { ReadEvent, TerrainPoint } from "@crest/engine";
 import { buildTerrainGeometry } from "./terrainPath.js";
 import { formatDuration, formatPercentDifference, summarizeSession } from "./sessionSummary.js";
@@ -13,6 +14,7 @@ export interface ResultScreenProps {
   events: readonly ReadEvent[];
   automatizedCount: number;
   previousMetrics: SessionMetrics | null;
+  completed: boolean;
   theme: Theme;
   onThemeChange(theme: Theme): void;
   onBack(): void;
@@ -28,26 +30,40 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
     events,
     automatizedCount,
     previousMetrics,
+    completed,
     theme,
     onThemeChange,
     onBack,
   } = props;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const geometry = buildTerrainGeometry(terrain, events, VIEW_WIDTH, VIEW_HEIGHT);
   const summary = summarizeSession(events);
-  const speedDifference = previousMetrics === null
+  const speedDifference = !completed || previousMetrics === null
     ? null
     : formatPercentDifference(summary.finalSpeed, previousMetrics.finalSpeed);
-  const paceDifference = previousMetrics === null
+  const paceDifference = !completed || previousMetrics === null
     ? null
     : formatPercentDifference(summary.chunksPerMinute, previousMetrics.chunksPerMinute);
+  const resultSummary = !completed
+    ? "ここまでの反応を記録しました。読み切ると、次の開始速度に反映します。"
+    : summary.brakeCount > 0
+      ? "押した位置をもとに、次の文章の開始速度を調整しました。"
+      : "今回の読み方をもとに、次の文章の開始速度を調整しました。";
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
     <main className="result-shell">
       <ThemeSwitcher theme={theme} onChange={onThemeChange} />
-      <h1 id="result-title" className="result-heading">
-        <span aria-hidden="true">CREST</span>
-        <span className="visually-hidden">読了結果</span>
-      </h1>
+      <header className="result-header">
+        <p className="result-brand" aria-hidden="true">CREST</p>
+        <h1 ref={headingRef} id="result-title" className="result-heading" tabIndex={-1}>
+          {completed ? "読み切りました" : "ここまで読みました"}
+        </h1>
+        <p className="result-summary">{resultSummary}</p>
+      </header>
 
       <section className="result-body" aria-labelledby="result-title">
         <svg
@@ -55,7 +71,7 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="この文章の地形と、ブレーキを踏んだ位置"
+          aria-label="この文章の読みやすさの地形と、速度を整えた位置"
         >
           {geometry.area !== "" ? <path className="result-terrain-area" d={geometry.area} /> : null}
           {geometry.line !== "" ? <path className="result-terrain-line" d={geometry.line} /> : null}
@@ -70,16 +86,16 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           ))}
         </svg>
         <p className="result-legend">
-          稜線 = 予測した処理の重さ · 印 = 実際にブレーキを踏んだ位置
+          山が高いほど長く表示した部分 · 点は画面を押して速度を整えた場所
         </p>
 
         <dl className="result-stats result-stats--primary">
           <div className="result-stat--primary">
-            <dt>読了</dt>
+            <dt>読んだ時間</dt>
             <dd>{formatDuration(summary.elapsedMs)}</dd>
           </div>
           <div className="result-stat--primary">
-            <dt>巡航</dt>
+            <dt>最後の速さ</dt>
             <dd>
               {summary.finalSpeed.toFixed(2)}×
               {speedDifference === null ? null : (
@@ -90,7 +106,7 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
             </dd>
           </div>
           <div className="result-stat--primary">
-            <dt>チャンク毎分</dt>
+            <dt>1分で読んだまとまり</dt>
             <dd>
               {Math.round(summary.chunksPerMinute)}
               {paceDifference === null ? null : (
@@ -103,18 +119,18 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
         </dl>
         <dl className="result-stats result-stats--supporting">
           <div className="result-stat--supporting">
-            <dt>ブレーキ</dt>
+            <dt>ゆっくりにした回数</dt>
             <dd>{summary.brakeCount}</dd>
           </div>
           <div className="result-stat--supporting">
-            <dt>自動化</dt>
+            <dt>慣れたまとまり</dt>
             <dd>{automatizedCount}</dd>
           </div>
         </dl>
       </section>
 
       <button type="button" className="result-back" onClick={onBack}>
-        次の文章へ
+        別の文章を読む
       </button>
     </main>
   );

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { segment } from "@crest/engine";
+import { createLanguageFrequencyTable } from "../frequency/table.js";
+import { baseSpeedToCruiseMultiplier } from "../profile/cruise.js";
 import { createDefaultProfile } from "../profile/defaultProfile.js";
+import { prepareReaderChunks } from "../reader/toReaderChunks.js";
 import { SAMPLE_TEXTS, sampleTextFor } from "./sampleText.js";
 
 describe("sampleTextFor", () => {
@@ -10,17 +13,47 @@ describe("sampleTextFor", () => {
     expect(sampleTextFor("en")).toEqual({ lang: "en", text: SAMPLE_TEXTS.en });
   });
 
-  it.each(["ja", "en"] as const)("produces a %s sample of 20 to 40 chunks", (lang) => {
+  it.each([
+    ["ja", 55, 75],
+    ["en", 48, 65],
+  ] as const)("produces a substantial %s sample", (lang, minimum, maximum) => {
     const text = SAMPLE_TEXTS[lang];
     const chunks = segment(text, lang, createDefaultProfile(lang));
 
-    expect(chunks.length).toBeGreaterThanOrEqual(20);
-    expect(chunks.length).toBeLessThanOrEqual(40);
+    expect(chunks.length).toBeGreaterThanOrEqual(minimum);
+    expect(chunks.length).toBeLessThanOrEqual(maximum);
     expect(chunks.map((chunk) => chunk.text).join("").replace(/\s/gu, ""))
       .toBe(text.replace(/\s/gu, ""));
   });
 
-  it("keeps a Latin-mixed Japanese example", () => {
-    expect(SAMPLE_TEXTS.ja).toContain("PWAを使う");
+  it("keeps coherent Japanese phrases and a Latin-mixed example", () => {
+    const chunks = segment(SAMPLE_TEXTS.ja, "ja", createDefaultProfile("ja"));
+    const texts = chunks.map((chunk) => chunk.text);
+
+    expect(SAMPLE_TEXTS.ja).toContain("UIを見直す");
+    expect(texts).toContain("一つの問いを");
+    expect(texts).toContain("三つだけ書く。");
+    for (const phrase of ["担当者", "案内板", "調査票", "横切るだけだった人", "空間だった頃"]) {
+      expect(texts.some((text) => text.includes(phrase))).toBe(true);
+    }
+    expect(texts.some((text) => /(?:担当|案内|調査|だ|だっ)$/u.test(text))).toBe(false);
+  });
+
+  it.each(["ja", "en"] as const)("keeps the %s sample close to the advertised reading time", (lang) => {
+    const profile = createDefaultProfile(lang);
+    const chunks = prepareReaderChunks(
+      SAMPLE_TEXTS[lang],
+      lang,
+      profile,
+      createLanguageFrequencyTable(lang),
+    );
+    const initialSpeed = baseSpeedToCruiseMultiplier(profile.baseSpeed) * 0.9;
+    const initialSeconds = chunks.reduce((sum, chunk) => sum + chunk.plannedMs, 0)
+      / initialSpeed
+      / 1_000;
+
+    // 2.5秒ごとの自動加速で実時間はさらに短くなる。ここでは文量の大きな退行を防ぐ。
+    expect(initialSeconds).toBeGreaterThanOrEqual(35);
+    expect(initialSeconds).toBeLessThanOrEqual(55);
   });
 });
