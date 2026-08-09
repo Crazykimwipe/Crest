@@ -1,7 +1,12 @@
 import type { UserProfile } from "@crest/engine";
 import { createDefaultProfile } from "./defaultProfile.js";
+import { DEFAULT_BASE_SPEED } from "./cruise.js";
 
 export const PROFILE_STORAGE_KEY = "crest:profile";
+
+export function profileStorageKey(lang: "ja" | "en"): string {
+  return `${PROFILE_STORAGE_KEY}:v2:${lang}`;
+}
 
 /**
  * stats はチャンクキーごとに増え続けるため、localStorage を圧迫しないよう上限を設ける。
@@ -19,30 +24,25 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 壊れた保存値でアプリが起動不能にならないよう、検証に失敗したら既定値へ落とす。 */
-export function loadProfile(storage: StorageLike, lang: "ja" | "en"): UserProfile {
-  const fallback = createDefaultProfile(lang);
-  const raw = storage.getItem(PROFILE_STORAGE_KEY);
-  if (raw === null) return fallback;
-
+function parseProfile(raw: string, fallback: UserProfile): UserProfile | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return fallback;
+    return null;
   }
-  if (!isPlainObject(parsed)) return fallback;
+  if (!isPlainObject(parsed)) return null;
 
   const { baseSpeed, targetChunkLen, weights, stats } = parsed;
-  if (typeof baseSpeed !== "number" || !Number.isFinite(baseSpeed) || baseSpeed <= 0) return fallback;
-  if (typeof targetChunkLen !== "number" || !Number.isFinite(targetChunkLen)) return fallback;
-  if (!isPlainObject(weights) || !isPlainObject(stats)) return fallback;
+  if (typeof baseSpeed !== "number" || !Number.isFinite(baseSpeed) || baseSpeed <= 0) return null;
+  if (typeof targetChunkLen !== "number" || !Number.isFinite(targetChunkLen)) return null;
+  if (!isPlainObject(weights) || !isPlainObject(stats)) return null;
 
   // キャストせず、既知のキーごとに検証しながら組み立てる。
   const restoredWeights = { ...fallback.weights };
   for (const key of Object.keys(fallback.weights) as (keyof UserProfile["weights"])[]) {
     const value = weights[key];
-    if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
     restoredWeights[key] = value;
   }
 
@@ -65,7 +65,27 @@ export function loadProfile(storage: StorageLike, lang: "ja" | "en"): UserProfil
   };
 }
 
-export function saveProfile(storage: StorageLike, profile: UserProfile): void {
+/** 壊れた保存値でアプリが起動不能にならないよう、検証に失敗したら既定値へ落とす。 */
+export function loadProfile(storage: StorageLike, lang: "ja" | "en"): UserProfile {
+  const fallback = createDefaultProfile(lang);
+  const current = storage.getItem(profileStorageKey(lang));
+  if (current !== null) return parseProfile(current, fallback) ?? fallback;
+
+  // v1は日英で同じキーを使っていた。目標長が言語既定値と一致する場合だけ安全に引き継ぐ。
+  const legacy = storage.getItem(PROFILE_STORAGE_KEY);
+  if (legacy === null) return fallback;
+  const restored = parseProfile(legacy, fallback);
+  if (restored?.targetChunkLen !== fallback.targetChunkLen) return fallback;
+  return restored.baseSpeed === DEFAULT_BASE_SPEED && fallback.baseSpeed !== DEFAULT_BASE_SPEED
+    ? { ...restored, baseSpeed: fallback.baseSpeed }
+    : restored;
+}
+
+export function saveProfile(
+  storage: StorageLike,
+  lang: "ja" | "en",
+  profile: UserProfile,
+): void {
   const entries = Object.entries(profile.stats);
   const kept = entries.length <= MAX_STORED_CHUNK_STATS
     ? entries
@@ -81,7 +101,7 @@ export function saveProfile(storage: StorageLike, profile: UserProfile): void {
   };
 
   try {
-    storage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(payload));
+    storage.setItem(profileStorageKey(lang), JSON.stringify(payload));
   } catch {
     // 容量超過などで保存できなくても読書体験は壊さない。次回は既定値から始まる。
   }

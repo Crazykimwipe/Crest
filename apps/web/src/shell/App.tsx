@@ -105,7 +105,7 @@ export function App(): JSX.Element {
         baseSpeed: baseSpeedAfterSession(learnedProfile.baseSpeed, summary.finalSpeed, completed),
       };
       profileRef.current = next;
-      saveProfile(localStorage, next);
+      saveProfile(localStorage, session.lang, next);
       if (frequencyRef.current !== undefined) {
         saveFrequency(localStorage, frequencyRef.current);
       }
@@ -273,7 +273,7 @@ export function App(): JSX.Element {
           aria-hidden={!readerChromeVisible}
         >
           <p className="reader-instruction">
-            押す: ブレーキ · 長押し: 文脈 · 上スワイプ / ↑キー: 加速
+            押す: ブレーキ · 長押し: 文脈 · 上スワイプ / ↑: ひとつ速く
           </p>
           <button
             type="button"

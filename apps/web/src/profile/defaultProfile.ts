@@ -13,6 +13,11 @@ const DEFAULT_TARGET_CHUNK_LEN: Readonly<Record<"ja" | "en", number>> = {
   en: 4,
 };
 
+const DEFAULT_PROFILE_SPEED: Readonly<Record<"ja" | "en", number>> = {
+  ja: 480,
+  en: DEFAULT_BASE_SPEED,
+};
+
 const NEUTRAL_WEIGHTS: FeatureWeights = {
   lexical: 1,
   syntactic: 1,
@@ -23,7 +28,7 @@ const NEUTRAL_WEIGHTS: FeatureWeights = {
 
 export function createDefaultProfile(lang: "ja" | "en"): UserProfile {
   return {
-    baseSpeed: DEFAULT_BASE_SPEED,
+    baseSpeed: DEFAULT_PROFILE_SPEED[lang],
     targetChunkLen: DEFAULT_TARGET_CHUNK_LEN[lang],
     weights: { ...NEUTRAL_WEIGHTS },
     stats: {},

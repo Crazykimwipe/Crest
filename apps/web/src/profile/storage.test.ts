@@ -48,9 +48,36 @@ describe("loadProfile", () => {
       baseSpeed: 372,
       stats: { "本を": stat("本を", "automatized", 10) },
     };
-    saveProfile(storage, profile);
+    saveProfile(storage, "ja", profile);
 
     expect(loadProfile(storage, "ja")).toEqual(profile);
+  });
+
+  it("keeps japanese and english learning in separate profiles", () => {
+    const storage = memoryStorage();
+    const japanese = { ...createDefaultProfile("ja"), baseSpeed: 390 };
+    const english = { ...createDefaultProfile("en"), baseSpeed: 255 };
+
+    saveProfile(storage, "ja", japanese);
+    saveProfile(storage, "en", english);
+
+    expect(loadProfile(storage, "ja")).toEqual(japanese);
+    expect(loadProfile(storage, "en")).toEqual(english);
+  });
+
+  it("migrates only a legacy profile whose target matches the requested language", () => {
+    const japanese = { ...createDefaultProfile("ja"), baseSpeed: 360 };
+    const storage = memoryStorage({ [PROFILE_STORAGE_KEY]: JSON.stringify(japanese) });
+
+    expect(loadProfile(storage, "ja")).toEqual(japanese);
+    expect(loadProfile(storage, "en")).toEqual(createDefaultProfile("en"));
+  });
+
+  it("upgrades the old untouched japanese baseline during legacy migration", () => {
+    const legacy = { ...createDefaultProfile("ja"), baseSpeed: 300 };
+    const storage = memoryStorage({ [PROFILE_STORAGE_KEY]: JSON.stringify(legacy) });
+
+    expect(loadProfile(storage, "ja").baseSpeed).toBe(480);
   });
 });
 
@@ -61,7 +88,7 @@ describe("saveProfile", () => {
     for (let index = 0; index < 5200; index += 1) {
       stats[`k${index}`] = stat(`k${index}`, "seen", index);
     }
-    saveProfile(storage, { ...createDefaultProfile("en"), stats });
+    saveProfile(storage, "en", { ...createDefaultProfile("en"), stats });
 
     const restored = loadProfile(storage, "en");
     expect(Object.keys(restored.stats)).toHaveLength(5000);
@@ -76,7 +103,7 @@ describe("saveProfile", () => {
         throw new Error("quota exceeded");
       },
     };
-    expect(() => saveProfile(failing, createDefaultProfile("en"))).not.toThrow();
+    expect(() => saveProfile(failing, "en", createDefaultProfile("en"))).not.toThrow();
   });
 });
 

@@ -257,7 +257,7 @@ export function createReaderLoop(
       if (destroyed || state === "idle" || state === "held" || state === "finished") return;
       holdBaselineSpeed = null;
       provisionalBrakeEventIndex = null;
-      speed = clampSpeed(speed * STAIRCASE.accelStep);
+      speed = clampSpeed(speed * STAIRCASE.explicitAccelStep);
       lastAccelAt = now;
       deadline = shownAt + durationFor(index);
       if (state === "braked") state = "cruise";
@@ -273,7 +273,7 @@ export function createReaderLoop(
         || provisionalBrakeEventIndex === null
       ) return;
 
-      speed = clampSpeed(holdBaselineSpeed * STAIRCASE.accelStep);
+      speed = clampSpeed(holdBaselineSpeed * STAIRCASE.explicitAccelStep);
       holdBaselineSpeed = null;
       hasBraked = brakeHadOccurredBefore;
       events.splice(provisionalBrakeEventIndex, 1);

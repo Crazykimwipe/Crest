@@ -6,6 +6,7 @@ export const STAIRCASE = {
   fastAccelStep: 1.04,
   accelIntervalMs: 8000,
   accelStep: 1.02,
+  explicitAccelStep: 1.12,
   brakeStep: 0.88,
   holdStep: 0.82,
   warmupChunks: 3,

@@ -176,10 +176,29 @@ describe("createTerrainStripRenderer", () => {
     renderer.render(1, 0.5, 0.5, "cruise");
     const transformsAtHalfSpeed = reels.map((reel) => reel.style.transform);
 
-    expect(textOf(status)).toContain("残り ");
-    expect(reels).toHaveLength(5);
+    expect(textOf(status)).toContain("速さ ");
+    expect(textOf(status)).toContain("×残り ");
+    expect(reels).toHaveLength(8);
     expect(transformsHalfway).not.toEqual(transformsAtNormalSpeed);
     expect(transformsAtHalfSpeed).not.toEqual(transformsHalfway);
+    expect(document.elementsCreated).toBe(created);
+    expect(totalTextWrites(root)).toBe(textWrites);
+  });
+
+  it("shows an explicit speed change without allocating or rewriting text", () => {
+    const { document, root } = createRoot();
+    const renderer = createTerrainStripRenderer(root as unknown as HTMLElement);
+    renderer.initialize([point(0, 30_000)], chunks(30_000), false);
+    const created = document.elementsCreated;
+    const textWrites = totalTextWrites(root);
+    const reels = descendantsWithClass(root.children[1], "reader-terrain-digit-reel");
+
+    renderer.render(0, 0, 1, "cruise");
+    const speedAtOne = reels.slice(0, 3).map((reel) => reel.style.transform);
+    renderer.render(0, 0, 1.12, "cruise");
+    const speedAtOneTwelve = reels.slice(0, 3).map((reel) => reel.style.transform);
+
+    expect(speedAtOneTwelve).not.toEqual(speedAtOne);
     expect(document.elementsCreated).toBe(created);
     expect(totalTextWrites(root)).toBe(textWrites);
   });
