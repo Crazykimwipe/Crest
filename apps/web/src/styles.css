@@ -47,6 +47,14 @@ textarea {
   /* 100vh は iOS ではブラウザ UI を除いた大きい方の高さになり、下端が隠れる。 */
   min-height: 100vh;
   min-height: 100dvh;
+  /*
+    ジェスチャー面は画面全体(design-spec §5.3「画面のどこでも押せる」)。
+    touch-action を中央のテキスト領域にしか置いていないと、余白や地形の上での
+    上スワイプをブラウザがスクロールや URL バーの開閉として奪い、
+    加速のジェスチャーが届かない。シェル全体で保護する。
+  */
+  touch-action: none;
+  overscroll-behavior: none;
   display: grid;
   grid-template-rows: auto 1fr auto 104px;
   box-sizing: border-box;
