@@ -63,15 +63,73 @@ describe("toAtoms", () => {
   });
 
   it.each([
+    ["担当者", "担当", "者"],
+    ["案内板", "案内", "板"],
+    ["調査票", "調査", "票"],
+  ] as const)("keeps an ICU-split japanese compound noun intact: %s", (text, head, tail) => {
+    const atoms = toAtoms(text, "ja");
+
+    expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([head, tail]);
+    expect(atoms[0]).toMatchObject({
+      text: head,
+      kind: "content",
+      breakCost: BREAK_COST.forbidden,
+    });
+  });
+
+  it("does not glue a japanese compound tail across whitespace", () => {
+    const atoms = toAtoms("調査 票", "ja");
+
+    expect(atoms.map((atom) => atom.text)).toEqual(["調査", "票"]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
+  });
+
+  it("keeps a japanese past attributive chain with the noun it modifies", () => {
+    const atoms = toAtoms("横切るだけだった人", "ja");
+
+    expect(atoms.map((atom) => atom.text)).toEqual([
+      "横切る",
+      "だけ",
+      "だ",
+      "っ",
+      "た",
+      "人",
+    ]);
+    expect(atoms.slice(0, -1).every((atom) => atom.breakCost === BREAK_COST.forbidden)).toBe(true);
+  });
+
+  it.each([
     ["短い記事", "短い", "記事"],
     ["新しい名前", "新しい", "名前"],
     ["静かな場所", "静かな", "場所"],
+    ["大がかりな調査", "大がかりな", "調査"],
     ["同じ操作", "同じ", "操作"],
   ] as const)("keeps a japanese attributive with its content word: %s", (text, modifier, content) => {
     const atoms = toAtoms(text, "ja");
 
     expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([modifier, content]);
     expect(atoms[0]?.breakCost).toBe(BREAK_COST.forbidden);
+  });
+
+  it("classifies an ICU-fused japanese particle chain as function", () => {
+    const atoms = toAtoms("ベンチでは短い会話", "ja");
+
+    expect(atoms.slice(0, 3).map(({ text, kind }) => ({ text, kind }))).toEqual([
+      { text: "ベンチ", kind: "content" },
+      { text: "では", kind: "function" },
+      { text: "短い", kind: "content" },
+    ]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.forbidden);
+  });
+
+  it.each([
+    ["大がかりな 調査", "大がかりな", "調査"],
+    ["ベンチ では読む", "ベンチ", "では"],
+  ] as const)("does not glue japanese grammar rules across whitespace: %s", (text, left, right) => {
+    const atoms = toAtoms(text, "ja");
+
+    expect(atoms.slice(0, 2).map((atom) => atom.text)).toEqual([left, right]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
   });
 
   it.each([
@@ -88,6 +146,13 @@ describe("toAtoms", () => {
     const atoms = toAtoms("short article", "en");
 
     expect(atoms.map((atom) => atom.text)).toEqual(["short", "article"]);
+    expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
+  });
+
+  it("does not apply japanese compound-tail rules to english content pairs", () => {
+    const atoms = toAtoms("survey form", "en");
+
+    expect(atoms.map((atom) => atom.text)).toEqual(["survey", "form"]);
     expect(atoms[0]?.breakCost).toBe(BREAK_COST.inner);
   });
 

@@ -8,8 +8,8 @@ import {
 /** 直前の自立語と同じチャンクに保つ日本語の機能語。 */
 export const JA_ENCLITICS: readonly string[] = [
   "は", "が", "を", "に", "へ", "と", "で", "も", "や", "の", "から", "まで", "より",
-  "ので", "のに", "けど", "けれど", "ば", "たら", "なら", "ても", "でも",
-  "です", "ます", "だ", "である", "した", "して", "する", "され", "れる", "られる",
+  "だけ", "ので", "のに", "けど", "けれど", "ば", "たら", "なら", "ても", "でも", "では",
+  "です", "ます", "だ", "っ", "た", "である", "した", "して", "する", "され", "れる", "られる",
   "ない", "なかっ", "たい", "そう", "よう", "こと", "もの", "ため",
   "ず", "ぬ", "ながら", "らしい",
 ];
@@ -17,10 +17,16 @@ export const JA_ENCLITICS: readonly string[] = [
 /** Intl.Segmenter が分けても、直後の内容語と同じ複合語として保つ日本語の接頭要素。 */
 export const JA_CONTENT_PROCLITICS: readonly string[] = ["ひと", "一"];
 
+/** ICU が複合名詞から分ける、誤接着しにくい生産的な末尾要素。 */
+export const JA_COMPOUND_TAILS: readonly string[] = ["者", "板", "票"];
+
+/** 直後の名詞を修飾する機能語形。 */
+const JA_ADNOMINAL_ENDINGS: readonly string[] = ["た"];
+
 /** 直後の内容語を修飾し、それだけをチャンク末尾に残さない日本語の連体語。 */
 export const JA_ATTRIBUTIVES: readonly string[] = [
   "この", "その", "あの", "どの", "同じ", "ある", "いわゆる",
-  "短い", "新しい", "難しい", "静かな", "心地よい", "大切な",
+  "短い", "新しい", "難しい", "静かな", "心地よい", "大切な", "大がかりな",
 ];
 
 /** 次の内容語と同じチャンクに保つ英語の機能語。 */
@@ -68,6 +74,14 @@ function isJapaneseFunction(text: string): boolean {
 
 function isJapaneseContentProclitic(text: string): boolean {
   return JA_CONTENT_PROCLITICS.includes(text);
+}
+
+function isJapaneseCompoundTail(text: string): boolean {
+  return JA_COMPOUND_TAILS.includes(text);
+}
+
+function isJapaneseAdnominalEnding(text: string): boolean {
+  return JA_ADNOMINAL_ENDINGS.includes(text);
 }
 
 function isJapaneseAttributive(text: string): boolean {
@@ -293,6 +307,7 @@ function japaneseBreakCost(
   if (
     current.kind === "content" &&
     next.kind === "content" &&
+    current.end === next.start &&
     (
       isJapaneseContentProclitic(current.text) ||
       isJapaneseAttributive(current.text)
@@ -300,7 +315,15 @@ function japaneseBreakCost(
   ) {
     return BREAK_COST.forbidden;
   }
-  if (next.kind === "function") {
+  if (
+    current.kind === "content" &&
+    next.kind === "content" &&
+    current.end === next.start &&
+    isJapaneseCompoundTail(next.text)
+  ) {
+    return BREAK_COST.forbidden;
+  }
+  if (next.kind === "function" && current.end === next.start) {
     return BREAK_COST.forbidden;
   }
   if (next.kind === "punct") {
@@ -308,6 +331,14 @@ function japaneseBreakCost(
   }
   if (CLAUSE_MARKERS_JA.includes(next.text)) {
     return BREAK_COST.conjunction;
+  }
+  if (
+    current.kind === "function" &&
+    next.kind === "content" &&
+    current.end === next.start &&
+    isJapaneseAdnominalEnding(current.text)
+  ) {
+    return BREAK_COST.forbidden;
   }
   if (current.kind === "function") {
     if (current.text === "や" || current.text === "と") {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FocusEvent, FormEvent } from "react";
 import { updateProfile } from "@crest/engine";
 import type { Chunk, ReadEvent, TerrainPoint, UserProfile } from "@crest/engine";
 import { bindReaderInput } from "../reader/input.js";
@@ -8,6 +8,7 @@ import type { ReaderChunk, ReaderFrameDriver, ReaderLoop, ReaderRenderer } from 
 import { createDomReaderRenderer } from "../reader/renderer.js";
 import { createTerrainStripRenderer } from "../reader/terrain.js";
 import { bindReaderChromeActivity, createReaderChromeController } from "../reader/readerChrome.js";
+import type { ReaderChromeController } from "../reader/readerChrome.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
 import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
@@ -24,9 +25,12 @@ import { scheduleCompletionTransition } from "./completionTransition.js";
 import { applyTheme, THEME_STORAGE_KEY } from "./theme.js";
 import type { Theme } from "./theme.js";
 import { ResultScreen } from "./ResultScreen.js";
+import { describeSpeedChange, hasNewReaderEvent } from "./readerFeedback.js";
+import { summarizeReaderProgress } from "./readerProgress.js";
 import { sampleTextFor } from "./sampleText.js";
 import { isCompletedSession, summarizeSession } from "./sessionSummary.js";
 import { ThemeSwitcher } from "./ThemeSwitcher.js";
+import { bindVisualViewport } from "./visualViewport.js";
 
 interface Session {
   textId: string;
@@ -41,6 +45,7 @@ interface Result {
   events: readonly ReadEvent[];
   automatizedCount: number;
   previousMetrics: SessionMetrics | null;
+  completed: boolean;
 }
 
 export interface AppProps {
@@ -52,9 +57,15 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const interactionRoot = useRef<HTMLElement>(null);
   const readerRoot = useRef<HTMLDivElement>(null);
   const terrainRoot = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const homeTitleRef = useRef<HTMLHeadingElement>(null);
+  const readerProgressRef = useRef<HTMLDivElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const profileRef = useRef<UserProfile | null>(null);
   const frequencyRef = useRef<FrequencyExport | undefined>(undefined);
+  const readerChromeControllerRef = useRef<ReaderChromeController | null>(null);
+  const restoreHomeFocusRef = useRef(false);
+  const homeActionPointerRef = useRef(false);
 
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [text, setText] = useState("");
@@ -65,6 +76,8 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [readerChromeVisible, setReaderChromeVisible] = useState(true);
   const [readerAnnouncement, setReaderAnnouncement] = useState("");
+  const [readerFeedback, setReaderFeedback] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     frequencyRef.current = loadFrequency(localStorage);
@@ -73,6 +86,19 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
       workerRef.current?.terminate();
       workerRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    if (session !== null || result !== null || !restoreHomeFocusRef.current) return;
+    restoreHomeFocusRef.current = false;
+    homeTitleRef.current?.focus();
+  }, [result, session]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (viewport === null || viewport === undefined) return;
+    const binding = bindVisualViewport(document.documentElement, viewport);
+    return () => binding.destroy();
   }, []);
 
   // 読書ループの生成と破棄。DOM 操作は renderer.ts の中だけで行われる。
@@ -85,6 +111,8 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
 
     let learned = false;
     let completionTimer: number | null = null;
+    let feedbackTimer: number | null = null;
+    let progressTimer: number | null = null;
     /**
      * 学習ループを閉じる唯一の場所。読み切っても中断しても一度だけ走る。
      * ここで updateProfile を呼ばないと、アプリは何も覚えないまま終わる。
@@ -119,6 +147,7 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
         events: [...events],
         automatizedCount: countAutomatized(next),
         previousMetrics,
+        completed,
       });
     };
 
@@ -157,29 +186,65 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
         );
       },
     }, renderer, frameDriver);
-    const announceSpeed = (action: string): void => {
-      setReaderAnnouncement(`${action}。現在の速さ ${loop.speed.toFixed(2)}倍`);
+    const updateAccessibleProgress = (): void => {
+      const target = readerProgressRef.current;
+      if (target === null) return;
+      const progress = summarizeReaderProgress(
+        session.readerChunks,
+        loop.index,
+        loop.speed,
+        loop.state === "finished",
+      );
+      if (target.getAttribute("aria-valuetext") === progress.valueText) return;
+      target.setAttribute("aria-valuenow", String(progress.percent));
+      target.setAttribute("aria-valuetext", progress.valueText);
+      target.textContent = progress.valueText;
+    };
+    const showFeedback = (message: string, hideAfterMs: number | null = 3_200): void => {
+      if (feedbackTimer !== null) window.clearTimeout(feedbackTimer);
+      feedbackTimer = null;
+      setReaderAnnouncement(message);
+      setReaderFeedback(message);
+      if (hideAfterMs !== null) {
+        feedbackTimer = window.setTimeout(() => {
+          feedbackTimer = null;
+          setReaderFeedback("");
+        }, hideAfterMs);
+      }
     };
     const input = bindReaderInput(inputTarget, {
       brake(now): void {
+        const before = loop.speed;
+        const previousLastEvent = loop.events[loop.events.length - 1];
         loop.brake(now);
-        announceSpeed("ブレーキ");
+        if (!hasNewReaderEvent(previousLastEvent, loop.events)) return;
+        showFeedback(describeSpeedChange("slower", before, loop.speed));
       },
       hold(now): void {
+        const before = loop.state;
         loop.hold(now);
-        announceSpeed("停止");
+        if (before === loop.state || loop.state !== "held") return;
+        showFeedback("停止中です。離すと、この節の先頭から再開します。", null);
       },
       resume(now): void {
+        const before = loop.state;
         loop.resume(now);
-        announceSpeed("再開");
+        if (before !== "held" || loop.state === "held") return;
+        showFeedback(`節の先頭から再開しました　いまの速さ ${loop.speed.toFixed(2)}×`);
       },
       accelerate(now): void {
+        const before = loop.speed;
+        const previousLastEvent = loop.events[loop.events.length - 1];
         loop.accelerate(now);
-        announceSpeed("ひとつ加速");
+        if (!hasNewReaderEvent(previousLastEvent, loop.events)) return;
+        showFeedback(describeSpeedChange("faster", before, loop.speed));
       },
       swipeAccelerate(now): void {
+        const before = loop.speed;
+        const previousLastEvent = loop.events[loop.events.length - 1];
         loop.swipeAccelerate(now);
-        announceSpeed("ひとつ加速");
+        if (!hasNewReaderEvent(previousLastEvent, loop.events)) return;
+        showFeedback(describeSpeedChange("faster", before, loop.speed));
       },
     }, {
       now: () => performance.now(),
@@ -198,19 +263,26 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
         return focusedChrome === null || focusedChrome === undefined;
       },
     });
+    readerChromeControllerRef.current = chrome;
     const chromeActivity = bindReaderChromeActivity(inputTarget, chrome);
 
     surface.focus();
     chrome.start();
     loop.start(performance.now());
+    updateAccessibleProgress();
+    progressTimer = window.setInterval(updateAccessibleProgress, 1_000);
+    setReaderFeedback("");
     setReaderAnnouncement(`読書を開始しました。現在の速さ ${loop.speed.toFixed(2)}倍`);
 
     return () => {
       // 中断(戻る)でも学習を取りこぼさない。onFinish 済みなら learned で弾かれる。
       if (completionTimer !== null) window.clearTimeout(completionTimer);
+      if (feedbackTimer !== null) window.clearTimeout(feedbackTimer);
+      if (progressTimer !== null) window.clearInterval(progressTimer);
       learn(loop.events);
       chromeActivity.destroy();
       chrome.destroy();
+      if (readerChromeControllerRef.current === chrome) readerChromeControllerRef.current = null;
       input.destroy();
       loop.destroy();
     };
@@ -231,6 +303,8 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
     const worker = workerRef.current;
     if (worker === null) return;
 
+    setIsEditing(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setError(null);
     setIsPreparing(true);
     const lang = requestedLang === "auto" ? detectLang(trimmed) : requestedLang;
@@ -279,46 +353,91 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
     startReading(sample.text, sample.lang);
   };
 
+  const handleTextBlur = (event: FocusEvent<HTMLTextAreaElement>): void => {
+    if (homeActionPointerRef.current) return;
+    const next = event.relatedTarget;
+    if (next instanceof HTMLElement && next.closest(".home-actions") !== null) return;
+    setIsEditing(false);
+  };
+
+  const closeKeyboard = (): void => {
+    textareaRef.current?.blur();
+    setIsEditing(false);
+  };
+
   if (session !== null) {
     return (
       <main ref={interactionRoot} className="reader-shell">
-        <div
-          className={`reader-heading reader-chrome reader-chrome--top${readerChromeVisible ? "" : " reader-chrome--hidden"}`}
-          aria-hidden="true"
-        >
-          CREST
-        </div>
+        <header className="reader-heading">
+          <span aria-hidden="true">CREST</span>
+          <button
+            type="button"
+            className="reader-help"
+            aria-expanded={readerChromeVisible}
+            aria-controls="reader-guide"
+            onClick={() => readerChromeControllerRef.current?.start()}
+          >
+            使い方
+          </button>
+        </header>
         <div
           ref={readerRoot}
           className="reader-viewport"
           tabIndex={0}
           role="region"
           aria-label="適応型リーダー"
+          aria-describedby="reader-description reader-progress"
         />
+        <p id="reader-description" className="visually-hidden">
+          文章は意味のまとまりごとに自動で進みます。速すぎたら画面を押してください。
+        </p>
+        <p
+          className={`reader-feedback${readerChromeVisible ? " reader-feedback--guide-visible" : ""}${readerFeedback === "" ? " reader-feedback--hidden" : ""}`}
+          aria-hidden="true"
+        >
+          {readerFeedback === "" ? "操作を反映しました" : readerFeedback}
+        </p>
         <div
+          id="reader-guide"
           className={`reader-footer reader-chrome reader-chrome--bottom${readerChromeVisible ? "" : " reader-chrome--hidden"}`}
           aria-hidden={!readerChromeVisible}
         >
-          <p className="reader-instruction">
-            押す: ブレーキ · 長押し: 文脈 · 上へ / ↑: 速く
-          </p>
+          <p className="reader-guide-title">中央の言葉を追ってください</p>
+          <div className="reader-instruction" aria-label="読書中の操作">
+            <span><strong>押す</strong><small>少しゆっくり</small></span>
+            <span><strong>長押し</strong><small>止めて前後を見る</small></span>
+            <span><strong>上へ払う</strong><small>少し速く</small></span>
+          </div>
+          <p className="reader-guide-note">下の山が高いほど、そのまとまりを少し長く表示します。</p>
           <button
             type="button"
             className="reader-back"
             tabIndex={readerChromeVisible ? 0 : -1}
             onClick={() => setSession(null)}
           >
-            終える
+            読書を終える
           </button>
         </div>
         <p className="visually-hidden" role="status" aria-live="polite">
           {readerAnnouncement}
         </p>
         <div
+          ref={readerProgressRef}
+          id="reader-progress"
+          className="visually-hidden"
+          role="progressbar"
+          aria-label="読書の進み具合"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={0}
+          aria-valuetext="読書の進み具合を計算しています"
+        >
+          読書の進み具合を計算しています
+        </div>
+        <div
           ref={terrainRoot}
           className="reader-terrain-strip"
-          role="group"
-          aria-label="現在地と読書進捗"
+          aria-hidden="true"
         />
       </main>
     );
@@ -331,26 +450,61 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
         events={result.events}
         automatizedCount={result.automatizedCount}
         previousMetrics={result.previousMetrics}
+        completed={result.completed}
         theme={theme}
         onThemeChange={handleThemeChange}
-        onBack={() => setResult(null)}
+        onBack={() => {
+          restoreHomeFocusRef.current = true;
+          setResult(null);
+        }}
       />
     );
   }
 
+  const characterCount = text.trim().length;
+
   return (
-    <main className="home-shell">
-      <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
-      <h1 className="home-heading">CREST</h1>
-      <form className="home-form" onSubmit={handleSubmit}>
+    <main className={`home-shell${isEditing ? " home-shell--editing" : ""}`}>
+      <header className="home-header">
+        <p className="home-brand" aria-label="Crest">CREST</p>
+        <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
+      </header>
+      <div className="home-layout">
+        <section className="home-intro" aria-labelledby="home-title">
+          <p className="home-eyebrow">ADAPTIVE READER</p>
+          <h1 ref={homeTitleRef} id="home-title" className="home-heading" tabIndex={-1}>
+            <span>文章を、</span>
+            <span>理解できる</span>
+            <span>速さで。</span>
+          </h1>
+          <p className="home-lead">
+            <span>意味のまとまりをひとつずつ表示します。</span>
+            <span>速すぎたら画面を押すだけ。</span>
+            <span>その反応から、次の速さも整えます。</span>
+          </p>
+        </section>
+      <form className="home-form" aria-busy={isPreparing} onSubmit={handleSubmit}>
+        <div className="home-input-heading">
+          <label className="home-label" htmlFor="reading-text">読む文章</label>
+          <span className="home-character-count">{characterCount.toLocaleString("ja-JP")}文字</span>
+        </div>
         <textarea
+          ref={textareaRef}
+          id="reading-text"
           className="home-textarea"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="ここに文章を貼り付ける"
-          aria-label="読む文章"
+          onFocus={() => setIsEditing(true)}
+          onBlur={handleTextBlur}
+          placeholder="記事やメモを貼り付ける"
+          aria-describedby="reading-text-help"
         />
-        <div className="home-lang" role="group" aria-label="言語">
+        <p id="reading-text-help" className="home-input-help">
+          文章はこの端末の中だけで処理します。
+        </p>
+        <fieldset className="home-lang-fieldset">
+          <legend>文章の言語</legend>
+          <div className="home-lang">
           {(["auto", "ja", "en"] as const).map((value) => (
             <button
               key={value}
@@ -362,17 +516,35 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
               {value === "auto" ? "自動" : value === "ja" ? "日本語" : "English"}
             </button>
           ))}
-        </div>
-        <div className="home-actions">
+          </div>
+        </fieldset>
+        <div
+          className="home-actions"
+          onPointerDownCapture={() => { homeActionPointerRef.current = true; }}
+          onPointerUpCapture={() => { homeActionPointerRef.current = false; }}
+          onPointerCancelCapture={() => { homeActionPointerRef.current = false; }}
+        >
           <button type="button" className="home-sample" disabled={isPreparing} onClick={handleSample}>
-            サンプルで試す
+            約40秒のサンプルを読む
           </button>
-          <button type="submit" className="home-submit" disabled={isPreparing}>
-            {isPreparing ? "準備中…" : "読む"}
+          <button
+            type="button"
+            className="home-keyboard-close"
+            hidden={!isEditing}
+            onClick={closeKeyboard}
+          >
+            キーボードを閉じる
+          </button>
+          <button type="submit" className="home-submit" disabled={isPreparing || characterCount === 0}>
+            {isPreparing ? "読みやすい形に準備中…" : "この文章を読む"}
           </button>
         </div>
+        {isPreparing ? (
+          <p className="home-preparing" role="status">文章を意味のまとまりに分けています。</p>
+        ) : null}
         {error !== null ? <p className="home-error" role="alert">{error}</p> : null}
       </form>
+      </div>
     </main>
   );
 }

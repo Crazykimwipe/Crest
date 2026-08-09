@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   bindReaderChromeActivity,
   CHROME_VISIBLE_MS,
+  INITIAL_CHROME_VISIBLE_MS,
   createReaderChromeController,
 } from "./readerChrome.js";
 
@@ -12,7 +13,7 @@ interface Timer {
 }
 
 describe("createReaderChromeController", () => {
-  it("hides after two seconds and a screen interaction reveals it for another interval", () => {
+  it("keeps the first guide visible for six seconds, then uses a shorter reveal interval", () => {
     const visibility: boolean[] = [];
     const timers: Timer[] = [];
     const controller = createReaderChromeController({
@@ -27,12 +28,15 @@ describe("createReaderChromeController", () => {
 
     controller.start();
     expect(visibility).toEqual([true]);
-    expect(timers[0]?.delay).toBe(CHROME_VISIBLE_MS);
+    expect(timers[0]?.delay).toBe(INITIAL_CHROME_VISIBLE_MS);
+    controller.reveal();
+    expect(visibility).toEqual([true, true]);
+    expect(timers).toHaveLength(1);
     timers[0]?.callback();
-    expect(visibility).toEqual([true, false]);
+    expect(visibility).toEqual([true, true, false]);
 
     controller.reveal();
-    expect(visibility).toEqual([true, false, true]);
+    expect(visibility).toEqual([true, true, false, true]);
     expect(timers[1]?.delay).toBe(CHROME_VISIBLE_MS);
   });
 
