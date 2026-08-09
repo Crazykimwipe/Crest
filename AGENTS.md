@@ -50,6 +50,13 @@ corepack prepare pnpm@9.12.0 --activate
 ```
 
   設定後はターミナルを開き直す。単発なら `npx pnpm@9.12.0 <script>` でもよい
+- **必ずリポジトリのルートで実行すること。** ホームディレクトリなど外で
+  `pnpm` を叩くと、ワークスペース探索が `C:\Users\<user>\My Documents`
+  (旧ジャンクション)を舐めて `EPERM: operation not permitted, scandir` になる
+- 開発サーバーは `pnpm dev`(ルートの script が `--filter @crest/web dev` を呼ぶ)
+- 検証用サーバーが残って node が乱立したら:
+  `Get-Process node | Select-Object Id, StartTime` で確認してから
+  `Get-Process node | Stop-Process -Force`(他プロジェクトのサーバーも落ちる点に注意)
 
 ## 絶対に守ること
 
