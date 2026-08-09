@@ -31,6 +31,8 @@ import { sampleTextFor } from "./sampleText.js";
 import { isCompletedSession, summarizeSession } from "./sessionSummary.js";
 import { ThemeSwitcher } from "./ThemeSwitcher.js";
 import { bindVisualViewport } from "./visualViewport.js";
+import { readClipboardTextIfCurrent } from "./clipboard.js";
+import { LandingStory } from "./LandingStory.js";
 
 interface Session {
   textId: string;
@@ -66,6 +68,7 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const readerChromeControllerRef = useRef<ReaderChromeController | null>(null);
   const restoreHomeFocusRef = useRef(false);
   const homeActionPointerRef = useRef(false);
+  const clipboardRequestRef = useRef(0);
 
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [text, setText] = useState("");
@@ -78,6 +81,8 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const [readerAnnouncement, setReaderAnnouncement] = useState("");
   const [readerFeedback, setReaderFeedback] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+  const [isReadingClipboard, setIsReadingClipboard] = useState(false);
+  const [clipboardMessage, setClipboardMessage] = useState<string | null>(null);
 
   useEffect(() => {
     frequencyRef.current = loadFrequency(localStorage);
@@ -295,6 +300,8 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   };
 
   const startReading = (sourceText: string, requestedLang: "auto" | "ja" | "en"): void => {
+    clipboardRequestRef.current += 1;
+    setIsReadingClipboard(false);
     const trimmed = sourceText.trim();
     if (trimmed.length === 0) {
       setError("文章を貼り付けてから読んでください。");
@@ -306,6 +313,7 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
     setIsEditing(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setError(null);
+    setResult(null);
     setIsPreparing(true);
     const lang = requestedLang === "auto" ? detectLang(trimmed) : requestedLang;
     const profile = loadProfile(localStorage, lang);
@@ -323,7 +331,6 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
           setError("この文章からは読める単位を見つけられませんでした。");
           return;
         }
-        setResult(null);
         setReaderChromeVisible(true);
         setSession({
           textId: `session-${Date.now()}`,
@@ -351,6 +358,35 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
     const sample = sampleTextFor(langChoice);
     setText(sample.text);
     startReading(sample.text, sample.lang);
+  };
+
+  const handleClipboard = (): void => {
+    setError(null);
+    const requestId = clipboardRequestRef.current + 1;
+    clipboardRequestRef.current = requestId;
+    setIsReadingClipboard(true);
+    setClipboardMessage("クリップボードを確認しています…");
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    void readClipboardTextIfCurrent(
+      clipboard,
+      requestId,
+      () => clipboardRequestRef.current,
+    ).then((result) => {
+      if (result === null) return;
+      setIsReadingClipboard(false);
+      if (result.status === "success") {
+        setText(result.text);
+        setClipboardMessage(
+          `クリップボードから${result.text.trim().length.toLocaleString("ja-JP")}文字を読み込みました。`,
+        );
+        return;
+      }
+      if (result.status === "empty") {
+        setClipboardMessage("クリップボードに文章が見つかりませんでした。");
+        return;
+      }
+      setClipboardMessage("読み込めませんでした。入力欄を長押しして貼り付けてください。");
+    });
   };
 
   const handleTextBlur = (event: FocusEvent<HTMLTextAreaElement>): void => {
@@ -453,6 +489,7 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
         completed={result.completed}
         theme={theme}
         onThemeChange={handleThemeChange}
+        onReplay={() => startReading(text, langChoice)}
         onBack={() => {
           restoreHomeFocusRef.current = true;
           setResult(null);
@@ -464,87 +501,143 @@ export function App({ initialTheme = "blue" }: AppProps): JSX.Element {
   const characterCount = text.trim().length;
 
   return (
-    <main className={`home-shell${isEditing ? " home-shell--editing" : ""}`}>
+    <div className={`home-shell${isEditing ? " home-shell--editing" : ""}`}>
       <header className="home-header">
-        <p className="home-brand" aria-label="Crest">CREST</p>
+        <a className="home-brand" href="#top" aria-label="Crest トップへ">CREST</a>
+        <nav className="home-nav" aria-label="ページ内ナビゲーション">
+          <a href="#controls">操作</a>
+          <a href="#terrain">地形</a>
+          <a href="#principle">考え方</a>
+        </nav>
+        <a className="home-header-cta" href="#try-crest">試してみる</a>
         <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
       </header>
-      <div className="home-layout">
-        <section className="home-intro" aria-labelledby="home-title">
-          <p className="home-eyebrow">ADAPTIVE READER</p>
-          <h1 ref={homeTitleRef} id="home-title" className="home-heading" tabIndex={-1}>
-            <span>文章を、</span>
-            <span>理解できる</span>
-            <span>速さで。</span>
-          </h1>
-          <p className="home-lead">
-            <span>意味のまとまりをひとつずつ表示します。</span>
-            <span>速すぎたら画面を押すだけ。</span>
-            <span>その反応から、次の速さも整えます。</span>
-          </p>
-        </section>
-      <form className="home-form" aria-busy={isPreparing} onSubmit={handleSubmit}>
-        <div className="home-input-heading">
-          <label className="home-label" htmlFor="reading-text">読む文章</label>
-          <span className="home-character-count">{characterCount.toLocaleString("ja-JP")}文字</span>
-        </div>
-        <textarea
-          ref={textareaRef}
-          id="reading-text"
-          className="home-textarea"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onFocus={() => setIsEditing(true)}
-          onBlur={handleTextBlur}
-          placeholder="記事やメモを貼り付ける"
-          aria-describedby="reading-text-help"
-        />
-        <p id="reading-text-help" className="home-input-help">
-          文章はこの端末の中だけで処理します。
-        </p>
-        <fieldset className="home-lang-fieldset">
-          <legend>文章の言語</legend>
-          <div className="home-lang">
-          {(["auto", "ja", "en"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className="home-lang-option"
-              aria-pressed={langChoice === value}
-              onClick={() => setLangChoice(value)}
-            >
-              {value === "auto" ? "自動" : value === "ja" ? "日本語" : "English"}
-            </button>
-          ))}
+
+      <main className="home-main">
+        <section id="top" className="home-hero" aria-labelledby="home-title">
+          <div className="home-layout">
+            <div className="home-intro">
+              <p className="home-eyebrow">ADAPTIVE CHUNK READER</p>
+              <h1 ref={homeTitleRef} id="home-title" className="home-heading" tabIndex={-1}>
+                <span>読む速さは、</span>
+                <span>ひとつじゃない。</span>
+              </h1>
+              <p className="home-lead">
+                Crestは、文章を意味のまとまりごとに送り、あなたの反応に合わせて
+                表示時間を整えるリーダーです。追いつけない瞬間に、画面を押すだけ。
+              </p>
+              <ul className="home-facts" aria-label="Crestの特徴">
+                <li>アカウント不要</li>
+                <li>日本語・English</li>
+                <li>文章は端末内で処理</li>
+              </ul>
+            </div>
+
+            <form id="try-crest" className="home-form" aria-busy={isPreparing} onSubmit={handleSubmit}>
+              <div className="home-input-heading">
+                <label className="home-label" htmlFor="reading-text">読む文章</label>
+                <div className="home-input-tools">
+                  <span className="home-character-count">{characterCount.toLocaleString("ja-JP")}文字</span>
+                  <button
+                    type="button"
+                    className="home-clipboard"
+                    disabled={isPreparing || isReadingClipboard}
+                    aria-busy={isReadingClipboard}
+                    onClick={handleClipboard}
+                  >
+                    {isReadingClipboard ? "読み込み中…" : "クリップボードから読み込む"}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                ref={textareaRef}
+                id="reading-text"
+                className="home-textarea"
+                value={text}
+                readOnly={isPreparing}
+                onChange={(event) => {
+                  clipboardRequestRef.current += 1;
+                  setIsReadingClipboard(false);
+                  setText(event.target.value);
+                  setClipboardMessage(null);
+                }}
+                onFocus={() => setIsEditing(true)}
+                onBlur={handleTextBlur}
+                placeholder="記事、メモ、教材の本文を貼り付ける"
+                aria-describedby="reading-text-help reading-text-status"
+              />
+              <div className="home-input-meta">
+                <p id="reading-text-help" className="home-input-help">
+                  貼り付けた文章はサーバーへ送信しません。
+                </p>
+                <p id="reading-text-status" className="home-input-status" role="status" aria-live="polite">
+                  {clipboardMessage ?? " "}
+                </p>
+              </div>
+              <fieldset className="home-lang-fieldset">
+                <legend>文章の言語</legend>
+                <div className="home-lang">
+                {(["auto", "ja", "en"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="home-lang-option"
+                    aria-pressed={langChoice === value}
+                    disabled={isPreparing}
+                    onClick={() => setLangChoice(value)}
+                  >
+                    {value === "auto" ? "自動" : value === "ja" ? "日本語" : "English"}
+                  </button>
+                ))}
+                </div>
+              </fieldset>
+              <div
+                className="home-actions"
+                onPointerDownCapture={() => { homeActionPointerRef.current = true; }}
+                onPointerUpCapture={() => { homeActionPointerRef.current = false; }}
+                onPointerCancelCapture={() => { homeActionPointerRef.current = false; }}
+              >
+                <button
+                  type="button"
+                  className={`home-sample${characterCount === 0 ? " home-action--primary" : ""}`}
+                  disabled={isPreparing}
+                  onClick={handleSample}
+                >
+                  サンプル文章を読む
+                </button>
+                <button
+                  type="button"
+                  className="home-keyboard-close"
+                  hidden={!isEditing}
+                  onClick={closeKeyboard}
+                >
+                  キーボードを閉じる
+                </button>
+                <button
+                  type="submit"
+                  className={`home-submit${characterCount > 0 ? " home-action--primary" : ""}`}
+                  disabled={isPreparing || characterCount === 0}
+                >
+                  {isPreparing ? "読みやすい形に準備中…" : "この文章を読む"}
+                </button>
+              </div>
+              {isPreparing ? (
+                <p className="home-preparing" role="status">文章を意味のまとまりに分けています。</p>
+              ) : null}
+              {error !== null ? <p className="home-error" role="alert">{error}</p> : null}
+            </form>
           </div>
-        </fieldset>
-        <div
-          className="home-actions"
-          onPointerDownCapture={() => { homeActionPointerRef.current = true; }}
-          onPointerUpCapture={() => { homeActionPointerRef.current = false; }}
-          onPointerCancelCapture={() => { homeActionPointerRef.current = false; }}
-        >
-          <button type="button" className="home-sample" disabled={isPreparing} onClick={handleSample}>
-            約40秒のサンプルを読む
-          </button>
-          <button
-            type="button"
-            className="home-keyboard-close"
-            hidden={!isEditing}
-            onClick={closeKeyboard}
-          >
-            キーボードを閉じる
-          </button>
-          <button type="submit" className="home-submit" disabled={isPreparing || characterCount === 0}>
-            {isPreparing ? "読みやすい形に準備中…" : "この文章を読む"}
-          </button>
-        </div>
-        {isPreparing ? (
-          <p className="home-preparing" role="status">文章を意味のまとまりに分けています。</p>
-        ) : null}
-        {error !== null ? <p className="home-error" role="alert">{error}</p> : null}
-      </form>
-      </div>
-    </main>
+        </section>
+
+        <LandingStory isPreparing={isPreparing} onSample={handleSample} />
+      </main>
+
+      <footer className="home-footer">
+        <p>CREST — 意味のまとまりと反応から、表示時間を整えるリーダー。</p>
+        <a href="https://github.com/Crazykimwipe/Crest" target="_blank" rel="noreferrer">
+          GitHubで設計とコードを見る
+        </a>
+      </footer>
+    </div>
   );
 }
