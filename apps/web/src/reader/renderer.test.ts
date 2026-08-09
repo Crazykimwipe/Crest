@@ -130,6 +130,29 @@ describe("createDomReaderRenderer", () => {
     expect(root.children.map((layer) => layer.style.opacity).sort()).toEqual(["0.1", "0.1", "0.72"]);
   });
 
+  it("drifts the current chunk upward and lets a brake settle through prebuilt transforms", () => {
+    const { root } = createRoot();
+    const renderer = createDomReaderRenderer(root as unknown as HTMLElement);
+    renderer.initialize(chunks, "en", false);
+
+    renderer.render(1, 0, "cruise", 1);
+    const startTransform = root.children[1]?.style.transform;
+    const startOpacity = Number(root.children[1]?.style.opacity);
+    renderer.render(1, 0.75, "cruise", 1);
+    const driftTransform = root.children[1]?.style.transform;
+    const driftOpacity = Number(root.children[1]?.style.opacity);
+
+    expect(driftTransform).not.toBe(startTransform);
+    expect(driftOpacity).toBeLessThan(startOpacity);
+
+    renderer.render(1, 0, "braked", 1);
+    const pressedTransform = root.children[1]?.style.transform;
+    for (let frame = 0; frame < 6; frame += 1) renderer.render(1, 0, "braked", 1);
+
+    expect(pressedTransform).toContain("0.18rem");
+    expect(root.children[1]?.style.transform).toBe(startTransform);
+  });
+
   it.each([false, true])("keeps all three held layers at distinct positions (reduced motion: %s)", (reducedMotion) => {
     const { root } = createRoot();
     const renderer = createDomReaderRenderer(root as unknown as HTMLElement);
