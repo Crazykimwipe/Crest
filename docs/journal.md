@@ -5,6 +5,19 @@
 
 ## 2026-08-09
 
+- 終えたこと: GitHub と Cloudflare Pages の公開経路を接続した。
+  - public repository `Crazykimwipe/Crest` を作成して `origin/main` をpushした
+  - `7a8e5a3` を production deployment
+    `4fa54da8-179a-49b2-9996-b58d208b6e0c` として手動再配信し、安定URLと深いURLの
+    HTTP 200、公開CSSの `.reader-shell` に `touch-action: none` と
+    `overscroll-behavior: none` が含まれることを確認した
+  - 初回Actions失敗は `pnpm/action-setup` の `version: 9` と
+    `packageManager: pnpm@9.12.0` の二重指定が原因と確定。workflow側の指定を削除し、
+    frozen install・lint・test・buildの成功後だけ同じDirect Uploadプロジェクトへ
+    自動配信する構成にした
+  - GitHubには対象アカウントのCloudflare Pages Editだけを持つ専用トークンと
+    account IDをrepository secretsとして登録した。値はリポジトリへ保存していない
+
 - 終えたこと: `docs/next-task.md` B の速度探索と明示加速を実装した。
   - セッション最初のブレーキまでは3秒ごとに+4%、最初のブレーキ以降は8秒ごとに
     +2%へ固定する二段階の階段法にした。engineとreader loopで同じ定数・分岐を使う
