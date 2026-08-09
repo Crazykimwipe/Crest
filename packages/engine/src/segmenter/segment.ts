@@ -77,6 +77,8 @@ interface AtomGroup {
   end: number;
   length: number;
   budget: number;
+  contentUnits: number;
+  rightBreakCost: number;
 }
 
 type FormulaTokenList = readonly (readonly string[])[];
@@ -96,6 +98,7 @@ function toGroups(atoms: readonly Atom[], lang: "ja" | "en"): AtomGroup[] {
   const groups: AtomGroup[] = [];
   let start = 0;
   let length = 0;
+  let contentUnits = 0;
 
   for (let index = 0; index < atoms.length; index += 1) {
     const atom = atoms[index];
@@ -105,6 +108,7 @@ function toGroups(atoms: readonly Atom[], lang: "ja" | "en"): AtomGroup[] {
     }
 
     length += atomLength(atom, lang);
+    if (atom.kind === "content") contentUnits += 1;
 
     if (Number.isFinite(atom.breakCost) || index === atoms.length - 1) {
       groups.push({
@@ -113,9 +117,12 @@ function toGroups(atoms: readonly Atom[], lang: "ja" | "en"): AtomGroup[] {
         length,
         // 約物だけの group でも探索上は1単位を消費させ、計算量を有界に保つ。
         budget: Math.max(1, length),
+        contentUnits,
+        rightBreakCost: atom.breakCost,
       });
       start = index + 1;
       length = 0;
+      contentUnits = 0;
     }
   }
 
@@ -238,6 +245,7 @@ function optimizeSentence(
 
     let length = 0;
     let budget = 0;
+    let contentUnits = 0;
     let formulaBonus = 0;
 
     for (let startGroup = endGroup - 1; startGroup >= 0; startGroup -= 1) {
@@ -247,8 +255,23 @@ function optimizeSentence(
         continue;
       }
 
+      // 日本語では読点をまたいで前後の節を1チャンクへ畳み込まない。
+      if (
+        lang === "ja" &&
+        startGroup < endGroup - 1 &&
+        group.rightBreakCost <= BREAK_COST.comma
+      ) {
+        break;
+      }
+
       length += group.length;
       budget += group.budget;
+      contentUnits += group.contentUnits;
+
+      // 設計上の「1〜3文節」を、内容語を含む Infinity 連結 group 数で拘束する。
+      if (lang === "ja" && contentUnits > 3 && startGroup !== endGroup - 1) {
+        break;
+      }
 
       // 単独の Infinity 連結 group は maxLen 超過でも切れないため必ず候補にする。
       if (budget > maxLen && startGroup !== endGroup - 1) {

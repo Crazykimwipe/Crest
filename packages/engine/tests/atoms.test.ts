@@ -12,6 +12,51 @@ describe("toAtoms", () => {
     ]);
   });
 
+  it.each([
+    ["急がずに立ち止まる", "急がずに", BREAK_COST.phrase],
+    ["自分らしいリズム", "自分らしい", BREAK_COST.phrase],
+    ["確かめながら読む", "確かめながら", BREAK_COST.conjunction],
+  ] as const)("keeps dependent japanese endings with their stem: %s", (text, attachedPrefix, rightBreakCost) => {
+    const atoms = toAtoms(text, "ja");
+    let prefixEnd = 0;
+    let joined = "";
+    while (prefixEnd < atoms.length && joined !== attachedPrefix) {
+      joined += atoms[prefixEnd]?.text ?? "";
+      prefixEnd += 1;
+    }
+
+    expect(joined).toBe(attachedPrefix);
+    expect(atoms.slice(0, prefixEnd - 1).every((atom) => atom.breakCost === BREAK_COST.forbidden)).toBe(true);
+    expect(atoms[prefixEnd - 1]?.breakCost).toBe(rightBreakCost);
+  });
+
+  it("keeps latin-mixed japanese function chains intact", () => {
+    const atoms = toAtoms("PWAを使わずに読む", "ja");
+    const texts = atoms.map((atom) => atom.text);
+    const pwaIndex = texts.indexOf("PWA");
+    const useStart = atoms.findIndex((atom) => atom.start === 4);
+
+    expect(texts.slice(pwaIndex, pwaIndex + 2)).toEqual(["PWA", "を"]);
+    expect(atoms[pwaIndex]?.breakCost).toBe(BREAK_COST.forbidden);
+    let useEnd = useStart;
+    let usePhrase = "";
+    while (useEnd < atoms.length && usePhrase !== "使わずに") {
+      usePhrase += atoms[useEnd]?.text ?? "";
+      useEnd += 1;
+    }
+    expect(usePhrase).toBe("使わずに");
+    expect(atoms.slice(useStart, useEnd - 1).every((atom) => atom.breakCost === BREAK_COST.forbidden)).toBe(true);
+  });
+
+  it("attaches japanese punctuation to the preceding phrase", () => {
+    const atoms = toAtoms("開くと、次を読む。", "ja");
+    const commaIndex = atoms.findIndex((atom) => atom.text === "、");
+
+    expect(commaIndex).toBeGreaterThan(0);
+    expect(atoms[commaIndex - 1]?.breakCost).toBe(BREAK_COST.forbidden);
+    expect(atoms[commaIndex]?.breakCost).toBe(BREAK_COST.comma);
+  });
+
   it("attaches english proclitics to the following content word without merging atoms", () => {
     const atoms = toAtoms("in the lab", "en");
 

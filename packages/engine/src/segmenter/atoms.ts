@@ -11,6 +11,7 @@ export const JA_ENCLITICS: readonly string[] = [
   "ので", "のに", "けど", "けれど", "ば", "たら", "なら", "ても", "でも",
   "です", "ます", "だ", "である", "した", "して", "する", "され", "れる", "られる",
   "ない", "なかっ", "たい", "そう", "よう", "こと", "もの", "ため",
+  "ず", "ぬ", "ながら", "らしい",
 ];
 
 /** 次の内容語と同じチャンクに保つ英語の機能語。 */
@@ -193,7 +194,8 @@ function toEnglishDrafts(sentence: string): DraftAtom[] {
 function isJapaneseSubordinateEnding(text: string): boolean {
   return text === "ので" || text === "のに" || text === "けど" ||
     text === "けれど" || text === "ば" || text === "たら" ||
-    text === "なら" || text === "ても" || text === "でも";
+    text === "なら" || text === "ても" || text === "でも" ||
+    text === "ながら";
 }
 
 function isEnglishMarker(text: string): boolean {
@@ -275,7 +277,7 @@ function japaneseBreakCost(
     return BREAK_COST.forbidden;
   }
   if (next.kind === "punct") {
-    return BREAK_COST.inner;
+    return BREAK_COST.forbidden;
   }
   if (CLAUSE_MARKERS_JA.includes(next.text)) {
     return BREAK_COST.conjunction;
