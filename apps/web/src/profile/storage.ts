@@ -1,3 +1,4 @@
+import { clampFeatureWeight } from "@crest/engine";
 import type { UserProfile } from "@crest/engine";
 import { createDefaultProfile } from "./defaultProfile.js";
 import { DEFAULT_BASE_SPEED } from "./cruise.js";
@@ -48,7 +49,7 @@ function parseProfile(raw: string, fallback: UserProfile): UserProfile | null {
   for (const key of Object.keys(fallback.weights) as (keyof UserProfile["weights"])[]) {
     const value = weights[key];
     if (typeof value !== "number" || !Number.isFinite(value)) return null;
-    restoredWeights[key] = value;
+    restoredWeights[key] = clampFeatureWeight(value);
   }
 
   const restoredStats: UserProfile["stats"] = {};

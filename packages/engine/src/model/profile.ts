@@ -21,6 +21,12 @@ export const FORGET_HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
 
 const SGD_LEARNING_RATE = 0.05;
 const FEATURE_NAMES = ["lexical", "syntactic", "surprisal", "information", "discourse"] as const;
+export const FEATURE_WEIGHT_MIN = 0;
+export const FEATURE_WEIGHT_MAX = 4;
+
+export function clampFeatureWeight(value: number): number {
+  return Math.min(FEATURE_WEIGHT_MAX, Math.max(FEATURE_WEIGHT_MIN, value));
+}
 
 /** 個人モデル参照用の正規化キー。小文字化し、数字列を # に潰す。 */
 export function chunkKey(text: string): string {
@@ -142,7 +148,7 @@ function applySgd(
   const gradient = SGD_LEARNING_RATE * sampleWeight * (label - predictedBrake);
 
   for (const name of FEATURE_NAMES) {
-    weights[name] += gradient * features[name];
+    weights[name] = clampFeatureWeight(weights[name] + gradient * features[name]);
   }
 }
 
