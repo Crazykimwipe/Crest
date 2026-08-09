@@ -170,4 +170,36 @@ describe("segment", () => {
     expect(english).toHaveLength(1);
     expect(english[0]?.atoms.filter((atom) => atom.kind !== "punct")).toHaveLength(4);
   });
+
+  it("does not split japanese dependent endings from their stems", () => {
+    const chunks = segment(
+      "難所では急がずに立ち止まり、自分らしいリズムで確かめながら読む。",
+      "ja",
+      profile(6),
+    );
+
+    expect(chunks.some((chunk) => chunk.text.includes("急がずに"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.includes("自分らしい"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.includes("確かめながら"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.endsWith("急が"))).toBe(false);
+    expect(chunks.some((chunk) => chunk.text.endsWith("自分"))).toBe(false);
+  });
+
+  it("never crosses a japanese comma and caps a chunk at three content phrases", () => {
+    const chunks = segment(
+      "朝の電車で短い記事を開くと、最初の数行はゆっくり意味を確かめながら読む。",
+      "ja",
+      profile(100),
+    );
+
+    expect(chunks.every((chunk) => !/、.+/u.test(chunk.text))).toBe(true);
+    expect(chunks.every((chunk) => chunk.atoms.filter((atom) => atom.kind === "content").length <= 3)).toBe(true);
+  });
+
+  it("keeps english phrase sizing unchanged while enforcing japanese limits", () => {
+    const chunks = segment("calm readers build their own steady rhythm.", "en", profile(100));
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]?.text).toBe("calm readers build their own steady rhythm.");
+  });
 });

@@ -208,7 +208,7 @@ describe("createReaderLoop", () => {
     loop.brake(10);
     loop.swipeAccelerate(80);
 
-    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.accelStep);
+    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.explicitAccelStep);
     expect(loop.events.map((event) => event.type)).toEqual([
       "session_start",
       "chunk_shown",
@@ -217,7 +217,27 @@ describe("createReaderLoop", () => {
     expect(loop.events.at(-1)).toEqual({ t: 80, type: "accel_step", speed: loop.speed });
 
     frames.fire(80 + STAIRCASE.fastAccelIntervalMs);
-    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.accelStep * STAIRCASE.fastAccelStep);
+    expect(loop.speed).toBeCloseTo(prePressSpeed * STAIRCASE.explicitAccelStep * STAIRCASE.fastAccelStep);
+  });
+
+  it("makes each explicit keyboard acceleration visibly larger than an automatic step", () => {
+    const frames = new ManualFrames();
+    const renderer = new RecordingRenderer();
+    const loop = createReaderLoop({
+      textId: "explicit-acceleration",
+      lang: "ja",
+      chunks: [{ text: "速度を確かめる", plannedMs: 30_000, startsClause: true }],
+      startSpeed: 1,
+      calibrationChunks: 1,
+      reducedMotion: false,
+    }, renderer, frames);
+
+    loop.start(0);
+    const startingSpeed = loop.speed;
+    loop.accelerate(100);
+
+    expect(STAIRCASE.explicitAccelStep).toBeGreaterThan(STAIRCASE.fastAccelStep);
+    expect(loop.speed).toBeCloseTo(startingSpeed * STAIRCASE.explicitAccelStep);
   });
 
   it("applies holdStep to the pre-press speed instead of stacking brakeStep", () => {

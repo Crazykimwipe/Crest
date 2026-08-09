@@ -287,11 +287,23 @@ textarea {
   inset-block-end: 0.2rem;
   inset-inline-end: var(--reader-padding);
   color: var(--crest-text);
-  font-size: 0.68rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
-  opacity: 0.62;
   pointer-events: none;
+}
+
+.reader-terrain-speed {
+  color: var(--crest-accent);
+  font-weight: 700;
+  opacity: 0.94;
+}
+
+.reader-terrain-remaining {
+  opacity: 0.58;
 }
 
 .reader-terrain-digit {
@@ -310,11 +322,18 @@ textarea {
   width: 100%;
   line-height: 1em;
   will-change: transform;
+  transition: transform 120ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .reader-terrain-digit-reel > span {
   flex: 0 0 1em;
   height: 1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-terrain-digit-reel {
+    transition: none;
+  }
 }
 
 /* --- ホーム画面 --- */

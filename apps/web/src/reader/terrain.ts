@@ -177,6 +177,8 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
   let currentMarker: HTMLDivElement | null = null;
   let minuteDigits: readonly DigitSlot[] = [];
   let secondDigits: readonly DigitSlot[] = [];
+  let speedWholeDigits: readonly DigitSlot[] = [];
+  let speedFractionDigits: readonly DigitSlot[] = [];
   let trackTransforms: readonly string[] = [];
   let currentTransforms: readonly string[] = [];
   let suffixPlannedMs: readonly number[] = [];
@@ -186,6 +188,7 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
   let lastState: ReaderState = "idle";
   let lastIndex = -1;
   let lastRemainingSeconds = -1;
+  let lastSpeedHundredths = -1;
 
   return {
     initialize(
@@ -233,11 +236,21 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       status.className = "reader-terrain-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "off");
-      status.setAttribute("aria-label", "推定残り時間");
-      appendStaticText(document, status, "残り ");
-      minuteDigits = appendDigitSlots(document, status, 3);
-      appendStaticText(document, status, ":");
-      secondDigits = appendDigitSlots(document, status, 2);
+      status.setAttribute("aria-label", "現在速度と推定残り時間");
+      const speedStatus = document.createElement("span");
+      speedStatus.className = "reader-terrain-speed";
+      appendStaticText(document, speedStatus, "速さ ");
+      speedWholeDigits = appendDigitSlots(document, speedStatus, 1);
+      appendStaticText(document, speedStatus, ".");
+      speedFractionDigits = appendDigitSlots(document, speedStatus, 2);
+      appendStaticText(document, speedStatus, "×");
+      const remainingStatus = document.createElement("span");
+      remainingStatus.className = "reader-terrain-remaining";
+      appendStaticText(document, remainingStatus, "残り ");
+      minuteDigits = appendDigitSlots(document, remainingStatus, 3);
+      appendStaticText(document, remainingStatus, ":");
+      secondDigits = appendDigitSlots(document, remainingStatus, 2);
+      status.append(speedStatus, remainingStatus);
 
       plannedMs = chunks.map((chunk) => chunk.plannedMs);
       const suffix = new Array<number>(plannedMs.length + 1).fill(0);
@@ -247,6 +260,7 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       suffixPlannedMs = suffix;
       lastIndex = -1;
       lastRemainingSeconds = -1;
+      lastSpeedHundredths = -1;
       root.replaceChildren(viewport, status);
     },
 
@@ -281,6 +295,12 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       const currentPlannedMs = plannedMs[boundedIndex] ?? 0;
       const laterPlannedMs = suffixPlannedMs[boundedIndex + 1] ?? 0;
       const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
+      const speedHundredths = Math.min(999, Math.max(0, Math.round(safeSpeed * 100)));
+      if (speedHundredths !== lastSpeedHundredths) {
+        lastSpeedHundredths = speedHundredths;
+        writeDigits(speedWholeDigits, Math.floor(speedHundredths / 100), 1);
+        writeDigits(speedFractionDigits, speedHundredths % 100, 2);
+      }
       const remainingSeconds = Math.min(
         999 * 60 + 59,
         Math.max(0, Math.ceil((currentPlannedMs * (1 - boundedProgress) + laterPlannedMs) / safeSpeed / 1000)),
@@ -300,6 +320,8 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       currentMarker = null;
       minuteDigits = [];
       secondDigits = [];
+      speedWholeDigits = [];
+      speedFractionDigits = [];
       trackTransforms = [];
       currentTransforms = [];
       suffixPlannedMs = [];
@@ -309,6 +331,7 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
       lastState = "idle";
       lastIndex = -1;
       lastRemainingSeconds = -1;
+      lastSpeedHundredths = -1;
     },
   };
 }

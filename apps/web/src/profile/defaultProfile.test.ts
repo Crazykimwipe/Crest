@@ -6,12 +6,14 @@ describe("createDefaultProfile", () => {
     const profile = createDefaultProfile("ja");
     expect(profile.targetChunkLen).toBeGreaterThanOrEqual(8);
     expect(profile.targetChunkLen).toBeLessThanOrEqual(14);
+    expect(profile.baseSpeed).toBe(480);
   });
 
   it("gives english a word-scale target length", () => {
     const profile = createDefaultProfile("en");
     expect(profile.targetChunkLen).toBeGreaterThanOrEqual(3);
     expect(profile.targetChunkLen).toBeLessThanOrEqual(5);
+    expect(profile.baseSpeed).toBe(300);
   });
 
   it("starts with neutral, finite weights and no stats", () => {
