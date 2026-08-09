@@ -10,10 +10,15 @@ const NORMAL_TRANSFORMS = [
   "translate3d(0, 0, 0)",
   "translate3d(0, calc(var(--chunk-size) * 1.85), 0)",
 ] as const;
+/*
+  長押しは「文脈を開く」操作。前後の不透明度が 0.2 -> 0.55 と約3倍になるため、
+  間隔もそれに見合って広げないと「濃くなったのに離れていない」状態になり、
+  3層が重なって見える。通常 1.85 に対して十分に広い値を取る。
+*/
 const HELD_TRANSFORMS = [
-  "translate3d(0, calc(var(--chunk-size) * -2.15), 0)",
+  "translate3d(0, calc(var(--chunk-size) * -2.8), 0)",
   "translate3d(0, 0, 0)",
-  "translate3d(0, calc(var(--chunk-size) * 2.15), 0)",
+  "translate3d(0, calc(var(--chunk-size) * 2.8), 0)",
 ] as const;
 const REDUCED_TRANSFORM = "translate3d(0, 0, 0)";
 const DRIFT_STEP_COUNT = 20;
