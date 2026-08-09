@@ -4,28 +4,38 @@
 
 /*
   色は3つまで(背景・本文・アクセント1色)。design-spec §7.2。
-  ダークが既定。各テーマは同じ3役だけを差し替え、4色目は足さない。
+  Blue が既定。各テーマは同じ3役だけを差し替え、4色目は足さない。
 */
 :root {
-  --crest-bg: #0B0D10;
-  --crest-text: #F3F0E8;
-  --crest-accent: #D89A3D;
+  --crest-bg: #F7FAFF;
+  --crest-text: #13243A;
+  --crest-accent: #2563EB;
 
   background: var(--crest-bg);
   color: var(--crest-text);
+  color-scheme: light;
   font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --crest-bg: #0B0D10;
+  --crest-text: #F3F0E8;
+  --crest-accent: #D89A3D;
+  color-scheme: dark;
 }
 
 :root[data-theme="warm"] {
   --crest-bg: #F6F3EA;
   --crest-text: #17140F;
   --crest-accent: #9A5B12;
+  color-scheme: light;
 }
 
 :root[data-theme="blue"] {
   --crest-bg: #F7FAFF;
   --crest-text: #13243A;
   --crest-accent: #2563EB;
+  color-scheme: light;
 }
 
 body {
@@ -38,6 +48,18 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* --- 読書画面 --- */
@@ -72,7 +94,7 @@ textarea {
 
 .reader-viewport {
   /* 層の縦間隔(renderer.ts)がこの値に比例する。単位付きで定義すること。 */
-  --chunk-size: clamp(1.15rem, 3vw, 2.4rem);
+  --chunk-size: clamp(1.3rem, 3vw, 2.4rem);
   position: relative;
   width: min(60rem, 100%);
   min-height: 18rem;
@@ -130,7 +152,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.5rem;
+  gap: clamp(0.75rem, 3vw, 1.5rem);
   /* 地形ストリップの上へ食い込まないよう、行として場所を確保する。 */
   min-height: 2.25rem;
   padding-block-end: 0.5rem;
@@ -167,14 +189,16 @@ textarea {
 }
 
 .reader-back {
+  flex: 0 0 auto;
   background: none;
   border: none;
   color: var(--crest-text);
-  opacity: 0.55;
+  opacity: 0.65;
   font-size: 0.78rem;
   letter-spacing: 0.04em;
   cursor: pointer;
   padding: 0.5rem;
+  white-space: nowrap;
 }
 
 .reader-back:hover,
@@ -303,7 +327,7 @@ textarea {
 }
 
 .reader-terrain-remaining {
-  opacity: 0.58;
+  opacity: 0.65;
 }
 
 .reader-terrain-digit {
@@ -351,6 +375,7 @@ textarea {
 }
 
 .home-heading {
+  margin: 0;
   color: var(--crest-accent);
   font-size: 0.72rem;
   font-weight: 700;
@@ -381,7 +406,7 @@ textarea {
   color: var(--crest-text);
   font-size: 0.64rem;
   letter-spacing: 0.035em;
-  opacity: 0.48;
+  opacity: 0.65;
   cursor: pointer;
 }
 
@@ -397,7 +422,7 @@ textarea {
 }
 
 .home-form {
-  width: min(40rem, 100%);
+  width: min(48rem, 100%);
   justify-self: center;
   align-self: center;
   display: grid;
@@ -426,6 +451,11 @@ textarea {
   outline-offset: 2px;
 }
 
+.home-textarea::placeholder {
+  color: var(--crest-text);
+  opacity: 0.65;
+}
+
 .home-lang {
   display: flex;
   justify-content: center;
@@ -440,7 +470,7 @@ textarea {
   font-size: 0.78rem;
   letter-spacing: 0.03em;
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .home-lang-option[aria-pressed="true"] {
@@ -493,6 +523,18 @@ textarea {
   font-size: 0.85rem;
 }
 
+@media (min-width: 48rem) and (min-height: 42rem) {
+  .home-textarea {
+    min-height: min(18rem, 40dvh);
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .home-heading {
+    justify-self: start;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reader-layer,
   .reader-chunk,
@@ -519,6 +561,7 @@ textarea {
 }
 
 .result-heading {
+  margin: 0;
   color: var(--crest-accent);
   font-size: 0.72rem;
   font-weight: 700;
@@ -560,15 +603,24 @@ textarea {
   text-align: center;
   font-size: 0.75rem;
   letter-spacing: 0.03em;
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .result-stats {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
-  gap: 1rem;
   text-align: center;
+}
+
+.result-stats--primary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.5rem, 3vw, 1.5rem);
+}
+
+.result-stats--supporting {
+  display: flex;
+  justify-content: center;
+  gap: clamp(2rem, 10vw, 5rem);
 }
 
 .result-stats div {
@@ -579,13 +631,24 @@ textarea {
 .result-stats dt {
   font-size: 0.72rem;
   letter-spacing: 0.06em;
-  opacity: 0.55;
+  opacity: 0.65;
 }
 
-.result-stats dd {
+.result-stats--primary dd {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: clamp(1.15rem, 5vw, 1.5rem);
   font-variant-numeric: tabular-nums;
+}
+
+.result-stats--supporting dt {
+  font-size: 0.66rem;
+}
+
+.result-stats--supporting dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
 }
 
 .result-comparison {
@@ -595,7 +658,7 @@ textarea {
   font-size: 0.62rem;
   font-weight: 400;
   letter-spacing: 0.02em;
-  opacity: 0.55;
+  opacity: 0.65;
 }
 
 .result-back {

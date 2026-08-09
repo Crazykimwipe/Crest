@@ -1,34 +1,41 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyTheme, resolveInitialTheme } from "./theme.js";
 
 describe("resolveInitialTheme", () => {
-  it("defaults to dark when nothing is known", () => {
-    expect(resolveInitialTheme(false, null)).toBe("dark");
+  it("defaults to blue when nothing is stored", () => {
+    expect(resolveInitialTheme(null)).toBe("blue");
   });
 
-  it("follows an explicit stored choice over OS preference", () => {
-    expect(resolveInitialTheme(false, "warm")).toBe("warm");
-    expect(resolveInitialTheme(false, "blue")).toBe("blue");
-    expect(resolveInitialTheme(true, "dark")).toBe("dark");
+  it("preserves every explicit stored theme", () => {
+    expect(resolveInitialTheme("warm")).toBe("warm");
+    expect(resolveInitialTheme("blue")).toBe("blue");
+    expect(resolveInitialTheme("dark")).toBe("dark");
   });
 
   it("migrates the old light theme to warm", () => {
-    expect(resolveInitialTheme(false, "light")).toBe("warm");
+    expect(resolveInitialTheme("light")).toBe("warm");
   });
 
-  it("falls back to OS preference when nothing is stored", () => {
-    expect(resolveInitialTheme(true, null)).toBe("warm");
-  });
-
-  it("ignores garbage stored values", () => {
-    expect(resolveInitialTheme(true, "sepia")).toBe("warm");
+  it("falls back to blue for an invalid stored value", () => {
+    expect(resolveInitialTheme("sepia")).toBe("blue");
   });
 });
 
 describe("applyTheme", () => {
-  it("sets the theme dataset attribute on the given root", () => {
-    const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
-    applyTheme(root, "blue");
-    expect(root.dataset["theme"]).toBe("blue");
+  it.each([
+    ["blue", "#F7FAFF"],
+    ["warm", "#F6F3EA"],
+    ["dark", "#0B0D10"],
+  ] as const)("applies %s and keeps the browser chrome in sync", (theme, color) => {
+    const meta = { setAttribute: vi.fn() };
+    const root = {
+      dataset: {} as Record<string, string>,
+      ownerDocument: { querySelector: () => meta },
+    } as unknown as HTMLElement;
+
+    applyTheme(root, theme);
+
+    expect(root.dataset["theme"]).toBe(theme);
+    expect(meta.setAttribute).toHaveBeenCalledWith("content", color);
   });
 });

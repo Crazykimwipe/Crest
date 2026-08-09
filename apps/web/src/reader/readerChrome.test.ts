@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { CHROME_VISIBLE_MS, createReaderChromeController } from "./readerChrome.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  bindReaderChromeActivity,
+  CHROME_VISIBLE_MS,
+  createReaderChromeController,
+} from "./readerChrome.js";
 
 interface Timer {
   callback: () => void;
@@ -48,5 +52,47 @@ describe("createReaderChromeController", () => {
     controller.destroy();
 
     expect(timers[0]?.active).toBe(false);
+  });
+
+  it("keeps controls visible while focus is inside the reader chrome", () => {
+    const visibility: boolean[] = [];
+    const timers: Timer[] = [];
+    let canHide = false;
+    const controller = createReaderChromeController({
+      setVisible: (visible) => visibility.push(visible),
+      schedule: (callback, delay) => {
+        const timer = { callback, delay, active: true };
+        timers.push(timer);
+        return timer;
+      },
+      cancel: (timer) => { (timer as Timer).active = false; },
+      canHide: () => canHide,
+    });
+
+    controller.start();
+    timers[0]?.callback();
+    expect(visibility).toEqual([true]);
+    expect(timers).toHaveLength(2);
+
+    canHide = true;
+    timers[1]?.callback();
+    expect(visibility).toEqual([true, false]);
+  });
+
+  it("reveals on pointer, keyboard, and focus activity and removes the listeners", () => {
+    const target = new EventTarget();
+    const reveal = vi.fn();
+    const binding = bindReaderChromeActivity(target, { reveal });
+
+    target.dispatchEvent(new Event("pointerdown"));
+    target.dispatchEvent(new Event("keydown"));
+    target.dispatchEvent(new Event("focusin"));
+    expect(reveal).toHaveBeenCalledTimes(3);
+
+    binding.destroy();
+    target.dispatchEvent(new Event("pointerdown"));
+    target.dispatchEvent(new Event("keydown"));
+    target.dispatchEvent(new Event("focusin"));
+    expect(reveal).toHaveBeenCalledTimes(3);
   });
 });

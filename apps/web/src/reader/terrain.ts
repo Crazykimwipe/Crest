@@ -72,14 +72,12 @@ function appendDigitSlots(document: Document, root: HTMLElement, count: number):
 
 function heavyChunkIndexes(terrain: readonly TerrainPoint[]): Set<number> {
   if (terrain.length === 0) return new Set();
-  const ranked = terrain.map((point) => point.t0).sort((left, right) => right - left);
-  const thresholdIndex = Math.max(0, Math.ceil(ranked.length * 0.25) - 1);
-  const threshold = ranked[thresholdIndex] ?? Number.POSITIVE_INFINITY;
-  const indexes = new Set<number>();
-  for (let index = 0; index < terrain.length; index += 1) {
-    if ((terrain[index]?.t0 ?? Number.NEGATIVE_INFINITY) >= threshold) indexes.add(index);
-  }
-  return indexes;
+  const count = Math.max(1, Math.ceil(terrain.length * 0.25));
+  const ranked = terrain
+    .map((point, index) => ({ index, t0: point.t0 }))
+    .sort((left, right) => right.t0 - left.t0 || left.index - right.index)
+    .slice(0, count);
+  return new Set(ranked.map(({ index }) => index));
 }
 
 function ridgeCoordinates(line: string): { x: string; y: string }[] {
@@ -234,9 +232,9 @@ export function createTerrainStripRenderer(root: HTMLElement): TerrainStripRende
 
       const status = document.createElement("div");
       status.className = "reader-terrain-status";
-      status.setAttribute("role", "status");
-      status.setAttribute("aria-live", "off");
-      status.setAttribute("aria-label", "現在速度と推定残り時間");
+      // リールの字形は毎フレーム transform だけで動かす視覚計器。
+      // 支援技術向けの値は React 側が明示操作時だけ live region へ渡す。
+      status.setAttribute("aria-hidden", "true");
       const speedStatus = document.createElement("span");
       speedStatus.className = "reader-terrain-speed";
       appendStaticText(document, speedStatus, "速さ ");

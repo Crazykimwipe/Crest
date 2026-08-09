@@ -20,6 +20,21 @@ export interface ReaderInputBinding {
 const HOLD_DELAY_MS = 350;
 const SWIPE_ACCEL_DISTANCE_PX = 48;
 const SWIPE_VERTICAL_DOMINANCE = 1.25;
+const INTERACTIVE_CONTROL_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  '[contenteditable="true"]',
+  '[role="button"]',
+].join(",");
+
+function targetsInteractiveControl(event: Event): boolean {
+  const target = event.target as { closest?: (selector: string) => unknown } | null;
+  return typeof target?.closest === "function"
+    && target.closest(INTERACTIVE_CONTROL_SELECTOR) !== null;
+}
 
 export function bindReaderInput(
   target: EventTarget,
@@ -64,6 +79,7 @@ export function bindReaderInput(
   };
 
   const onPointerDown: EventListener = (event) => {
+    if (targetsInteractiveControl(event)) return;
     const pointerEvent = event as PointerEvent;
     const clientX = Number.isFinite(pointerEvent.clientX) ? pointerEvent.clientX : null;
     const clientY = Number.isFinite(pointerEvent.clientY) ? pointerEvent.clientY : null;
@@ -89,6 +105,7 @@ export function bindReaderInput(
   };
   const onPointerEnd: EventListener = () => endPress();
   const onKeyDown: EventListener = (event) => {
+    if (targetsInteractiveControl(event)) return;
     const keyboardEvent = event as KeyboardEvent;
     if (keyboardEvent.key === " ") {
       keyboardEvent.preventDefault();
@@ -101,6 +118,7 @@ export function bindReaderInput(
     }
   };
   const onKeyUp: EventListener = (event) => {
+    if (targetsInteractiveControl(event)) return;
     const keyboardEvent = event as KeyboardEvent;
     if (keyboardEvent.key !== " ") return;
     keyboardEvent.preventDefault();
