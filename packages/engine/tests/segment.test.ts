@@ -221,6 +221,54 @@ describe("segment", () => {
     expect(chunks.some((chunk) => chunk.text.endsWith("ひと"))).toBe(false);
   });
 
+  it("keeps ICU-split japanese compound nouns intact in Latin-mixed text", () => {
+    const chunks = segment(
+      "担当者は案内板のUIを見直し、大がかりな調査票は使わない。",
+      "ja",
+      profile(10),
+    );
+
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe(
+      "担当者は案内板のUIを見直し、大がかりな調査票は使わない。",
+    );
+    for (const phrase of ["担当者", "案内板", "調査票"]) {
+      expect(chunks.some((chunk) => chunk.text.includes(phrase))).toBe(true);
+    }
+    expect(chunks.some((chunk) => /(?:担当|案内|調査)$/u.test(chunk.text))).toBe(false);
+  });
+
+  it("does not split japanese past attributive chains", () => {
+    const chunks = segment(
+      "翌月、広場を横切るだけだった人の一部が、誰も使わない空間だった頃とは違うと気づいた。",
+      "ja",
+      profile(10),
+    );
+
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe(
+      "翌月、広場を横切るだけだった人の一部が、誰も使わない空間だった頃とは違うと気づいた。",
+    );
+    for (const phrase of ["横切るだけだった人", "空間だった頃"]) {
+      expect(chunks.some((chunk) => chunk.text.includes(phrase))).toBe(true);
+    }
+    expect(chunks.some((chunk) => /(?:だ|だっ)$/u.test(chunk.text))).toBe(false);
+  });
+
+  it("does not strand a listed japanese attributive or start with a fused particle", () => {
+    const chunks = segment(
+      "大がかりな調査票は使わず、向かい合ったベンチでは短い会話が生まれた。",
+      "ja",
+      profile(10),
+    );
+
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe(
+      "大がかりな調査票は使わず、向かい合ったベンチでは短い会話が生まれた。",
+    );
+    expect(chunks.some((chunk) => chunk.text.includes("大がかりな調査票"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.endsWith("大がかりな"))).toBe(false);
+    expect(chunks.some((chunk) => chunk.text.includes("ベンチでは"))).toBe(true);
+    expect(chunks.some((chunk) => chunk.text.startsWith("では"))).toBe(false);
+  });
+
   it("does not glue a japanese continuative form to the next noun in Latin-mixed text", () => {
     const chunks = segment("PWAを使い記事を読む。", "ja", profile(6));
 
