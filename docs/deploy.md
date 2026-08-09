@@ -61,8 +61,9 @@ npx --yes wrangler@4.120.0 pages project create crest-reader --production-branch
 ```
 
 2026-08-09 の初回配信では7ファイルをアップロードし、production deployment
-`1f0884c7-ceef-4f94-b674-6238ba6262de` が成功した。安定URLのほか、個別URL
-<https://1f0884c7.crest-reader.pages.dev/> でも確認できる。
+`1f0884c7-ceef-4f94-b674-6238ba6262de` が成功した。その後、スワイプ面修正
+`7a8e5a3` を deployment `4fa54da8-179a-49b2-9996-b58d208b6e0c` として再配信した。
+安定URLのほか、個別URL <https://4fa54da8.crest-reader.pages.dev/> でも確認できる。
 
 ## PWA / オフライン確認
 
@@ -85,27 +86,22 @@ npx --yes wrangler@4.120.0 pages project create crest-reader --production-branch
 4. ホーム画面と「サンプルで試す」が表示されることを確認する
 5. throttling を `No throttling` に戻す
 
-## GitHub と自動デプロイを有効にする場合
+## GitHub Actions からの自動デプロイ
 
-このローカルリポジトリにはまだ Git remote がない。GitHub アカウント上で空の
-リポジトリを作り、ユーザー自身が次を実行する。README や `.gitignore` で初期化しない。
+GitHub リポジトリは <https://github.com/Crazykimwipe/Crest>、`origin/main` が公開版の
+ソース。Cloudflare Pages は Direct Upload で作成済みのため、Git integration の別
+プロジェクトへ移行せず、`.github/workflows/ci.yml` から同じ `crest-reader` へ配信する。
 
-```powershell
-git remote add origin https://github.com/<owner>/<repository>.git
-git push -u origin main
-```
+`main` への push では次の順に実行する。
 
-push 後は GitHub の Actions タブで `.github/workflows/ci.yml` の `ci` が成功することを
-確認する。
+1. pnpm 9.12.0 で frozen install
+2. lint / test / build
+3. すべて成功した場合だけ production build を `crest-reader` へ Direct Upload
 
-Direct Upload で作った Pages プロジェクトは後から Git integration へ切り替えられない。
-自動配信が必要になったら Cloudflare Dashboard の **Workers & Pages → Create → Pages →
-Connect to Git** から別プロジェクトを作り、次を設定する。
+GitHub の repository secrets には次の2値が必要。値そのものはリポジトリへ記録しない。
 
-- Production branch: `main`
-- Root directory: `/`
-- Build command: `pnpm --filter @crest/web build`
-- Build output directory: `apps/web/dist`
-- Environment variable: `NODE_VERSION=22`
+- `CLOUDFLARE_API_TOKEN`: 対象アカウントの Cloudflare Pages Edit だけを持つ専用トークン
+- `CLOUDFLARE_ACCOUNT_ID`: Pages プロジェクトを所有するアカウントID
 
-アカウント連携、GitHub リポジトリ作成、Git remote 追加はこの手順の人間操作として残す。
+失敗時は GitHub の Actions タブで `ci` を確認する。Cloudflareへの配信は `test` jobの
+成功後にだけ始まるため、lint・test・buildの失敗した版は公開されない。
