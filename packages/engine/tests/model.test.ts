@@ -156,8 +156,7 @@ describe("updateProfile", () => {
     );
 
     expect(result.weights.lexical / result.weights.syntactic).toBeCloseTo(4);
-    expect(result.weights.surprisal).toBeLessThan(0);
-    expect(result.weights.lexical / Math.abs(result.weights.surprisal)).toBeCloseTo(2);
+    expect(result.weights.surprisal / result.weights.syntactic).toBeCloseTo(2);
   });
 
   it("updates feature weights toward observed brakes", () => {
@@ -187,7 +186,41 @@ describe("updateProfile", () => {
 
     const probabilityFromPreviousEwma = 1 / (1 + Math.exp(-1));
     expect(result.stats[key]?.ewmaTime).toBe(170);
-    expect(result.weights.lexical).toBeCloseTo(-0.05 * probabilityFromPreviousEwma, 6);
+    expect(probabilityFromPreviousEwma).toBeGreaterThan(0.5);
+    expect(result.weights.lexical).toBe(0);
+  });
+
+  it("keeps English feature costs non-negative after repeated no-brake signals", () => {
+    const key = chunkKey("an easy repeated English phrase");
+    const input = profile();
+    input.weights.lexical = 1;
+    const result = updateProfile(
+      input,
+      Array.from({ length: 100 }, (_, index) => shown(0, 100, 1, index * 10)),
+      [chunk(key)],
+      [point(0, 100, { lexical: 1 })],
+    );
+
+    expect(result.weights.lexical).toBe(0);
+  });
+
+  it("caps Japanese feature costs after repeated brakes, including Latin text", () => {
+    const key = chunkKey("PWAを使う調査票");
+    const events: ReadEvent[] = [];
+    for (let index = 0; index < 100; index += 1) {
+      events.push(
+        shown(0, 100, 1, index * 20),
+        { t: index * 20 + 10, type: "brake", chunkIndex: 0, speed: 0.88 },
+      );
+    }
+    const result = updateProfile(
+      profile(),
+      events,
+      [chunk(key)],
+      [point(0, 100, { information: 1 })],
+    );
+
+    expect(result.weights.information).toBe(4);
   });
 
   it("demotes only one step when one display receives multiple brakes", () => {

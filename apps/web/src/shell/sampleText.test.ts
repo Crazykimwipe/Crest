@@ -39,7 +39,7 @@ describe("sampleTextFor", () => {
     expect(texts.some((text) => /(?:担当|案内|調査|だ|だっ)$/u.test(text))).toBe(false);
   });
 
-  it.each(["ja", "en"] as const)("keeps the %s sample close to the advertised reading time", (lang) => {
+  it.each(["ja", "en"] as const)("keeps the %s sample long enough to adjust the pace", (lang) => {
     const profile = createDefaultProfile(lang);
     const chunks = prepareReaderChunks(
       SAMPLE_TEXTS[lang],
@@ -56,4 +56,26 @@ describe("sampleTextFor", () => {
     expect(initialSeconds).toBeGreaterThanOrEqual(35);
     expect(initialSeconds).toBeLessThanOrEqual(55);
   });
+
+  it.each(["ja", "en"] as const)(
+    "keeps a varied %s terrain even when learned feature costs reach their lower bound",
+    (lang) => {
+      const profile = createDefaultProfile(lang);
+      profile.weights = {
+        lexical: 0,
+        syntactic: 0,
+        surprisal: 0,
+        information: 0,
+        discourse: 0,
+      };
+      const chunks = prepareReaderChunks(
+        SAMPLE_TEXTS[lang],
+        lang,
+        profile,
+        createLanguageFrequencyTable(lang),
+      );
+
+      expect(new Set(chunks.map((chunk) => Math.round(chunk.plannedMs))).size).toBeGreaterThan(1);
+    },
+  );
 });

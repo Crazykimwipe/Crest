@@ -4,10 +4,10 @@
 
 **An adaptive reader that uses semantic chunks and one brake to stay just below the edge of comprehension.**
 
-[Live demo](https://crest-reader.pages.dev/) · Demo GIF is planned for [item 6](docs/next-task.md)
+[Live demo](https://crest-reader.pages.dev/)
 
-> Current state: an M2 prototype with English/Japanese segmentation, reading, terrain, and
-> on-device learning connected end to end. It has not yet demonstrated gains in comprehension
+> Current state: a public alpha with English/Japanese segmentation, reading, terrain, on-device
+> learning, and the public landing experience connected end to end. It has not yet demonstrated gains in comprehension
 > or reading speed.
 
 ## The problem — presenting words faster is not enough
@@ -33,7 +33,7 @@ upper-bound observation, not proof of comprehension.
 ### No comprehension quiz in the reading loop
 
 A quiz appears to measure understanding directly, but its cadence, question difficulty, and
-answering interaction also interrupt the reading task. M2 keeps the loop uninterrupted and learns
+answering interaction also interrupt the reading task. The current release keeps the loop uninterrupted and learns
 only from brakes and holds. Whether that trade-off is correct remains unvalidated and should be
 tested comparatively.
 
@@ -101,7 +101,7 @@ browser state.
 | Reading-session observation (item 4) | Not run yet |
 | Engine benchmark (item 5) | Not run yet |
 
-The current engineering baseline is 170 automated tests (63 engine + 107 web), type checking, and
+The current engineering baseline is 257 automated tests (100 engine + 157 web), type checking, and
 a production build under pnpm 9.12.0. Comprehension, speed, and comparative 60 fps results are left
 unstated until they are measured.
 

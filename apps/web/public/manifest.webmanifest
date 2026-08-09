@@ -1,10 +1,15 @@
 {
-  "name": "Crest",
+  "name": "Crest — 適応型チャンクリーダー",
   "short_name": "Crest",
+  "description": "文章を意味のまとまりごとに送り、反応から表示時間を整えるリーダー",
+  "lang": "ja",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#F7FAFF",
   "theme_color": "#F7FAFF",
+  "categories": ["productivity", "education"],
   "icons": [
     {
       "src": "/icon.svg",

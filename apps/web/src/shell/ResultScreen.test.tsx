@@ -20,6 +20,7 @@ describe("ResultScreen", () => {
         completed={true}
         theme="blue"
         onThemeChange={vi.fn()}
+        onReplay={vi.fn()}
         onBack={vi.fn()}
       />,
     );
@@ -30,6 +31,8 @@ describe("ResultScreen", () => {
     expect(html).toContain('aria-labelledby="result-title"');
     expect(html.match(/result-stat--primary/g)).toHaveLength(3);
     expect(html.match(/result-stat--supporting/g)).toHaveLength(2);
+    expect(html).toContain("同じ文章をもう一度読む");
+    expect(html).toContain("別の文章を読む");
   });
 
   it("does not claim that an interrupted session changed the next starting speed", () => {
@@ -42,13 +45,15 @@ describe("ResultScreen", () => {
         completed={false}
         theme="blue"
         onThemeChange={vi.fn()}
+        onReplay={vi.fn()}
         onBack={vi.fn()}
       />,
     );
 
     expect(html).toContain("ここまでの反応を記録しました");
-    expect(html).toContain("読み切ると、次の開始速度に反映します");
+    expect(html).toContain("開始速度を変えていません");
     expect(html).not.toContain("前回比");
+    expect(html).toContain("最初からもう一度読む");
   });
 
   it("uses truthful copy when a completed session contains no brake", () => {
@@ -61,6 +66,7 @@ describe("ResultScreen", () => {
         completed={true}
         theme="blue"
         onThemeChange={vi.fn()}
+        onReplay={vi.fn()}
         onBack={vi.fn()}
       />,
     );

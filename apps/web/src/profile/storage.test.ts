@@ -139,6 +139,32 @@ describe("loadProfile", () => {
 
     expect(loadProfile(storage, "ja")).toEqual(current);
   });
+
+  it.each(["ja", "en"] as const)(
+    "bounds old %s feature weights without discarding the rest of the profile",
+    (lang) => {
+      const current = {
+        ...createDefaultProfile(lang),
+        baseSpeed: lang === "ja" ? 612 : 276,
+        weights: {
+          lexical: -8,
+          syntactic: 12,
+          surprisal: 0.5,
+          information: 1,
+          discourse: 2,
+        },
+        stats: { "PWAを使う": stat("PWAを使う", "stable", 42) },
+      };
+      const storage = memoryStorage({
+        [profileStorageKey(lang)]: JSON.stringify(current),
+      });
+
+      expect(loadProfile(storage, lang)).toEqual({
+        ...current,
+        weights: { ...current.weights, lexical: 0, syntactic: 4 },
+      });
+    },
+  );
 });
 
 describe("saveProfile", () => {

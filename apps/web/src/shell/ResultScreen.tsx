@@ -17,6 +17,7 @@ export interface ResultScreenProps {
   completed: boolean;
   theme: Theme;
   onThemeChange(theme: Theme): void;
+  onReplay(): void;
   onBack(): void;
 }
 
@@ -33,6 +34,7 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
     completed,
     theme,
     onThemeChange,
+    onReplay,
     onBack,
   } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -45,7 +47,10 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
     ? null
     : formatPercentDifference(summary.chunksPerMinute, previousMetrics.chunksPerMinute);
   const resultSummary = !completed
-    ? "ここまでの反応を記録しました。読み切ると、次の開始速度に反映します。"
+    ? <>
+        ここまでの反応を記録しました。今回は<wbr />
+        <span className="phrase-nowrap">開始速度を変えていません。</span>
+      </>
     : summary.brakeCount > 0
       ? "押した位置をもとに、次の文章の開始速度を調整しました。"
       : "今回の読み方をもとに、次の文章の開始速度を調整しました。";
@@ -71,7 +76,9 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="この文章の読みやすさの地形と、速度を整えた位置"
+          aria-label={summary.brakeCount > 0
+            ? "この文章の読みやすさの地形と、速度を整えた位置"
+            : "この文章の読みやすさの地形"}
         >
           {geometry.area !== "" ? <path className="result-terrain-area" d={geometry.area} /> : null}
           {geometry.line !== "" ? <path className="result-terrain-line" d={geometry.line} /> : null}
@@ -86,7 +93,14 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           ))}
         </svg>
         <p className="result-legend">
-          山が高いほど長く表示した部分 · 点は画面を押して速度を整えた場所
+          {summary.brakeCount > 0 ? (
+            "山が高いほど長く表示した部分 · 点は画面を押して速度を整えた場所"
+          ) : (
+            <>
+              山が高いほど長く表示した部分 · 今回は<wbr />
+              <span className="phrase-nowrap">画面を押した記録はありません</span>
+            </>
+          )}
         </p>
 
         <dl className="result-stats result-stats--primary">
@@ -129,9 +143,14 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
         </dl>
       </section>
 
-      <button type="button" className="result-back" onClick={onBack}>
-        別の文章を読む
-      </button>
+      <div className="result-actions">
+        <button type="button" className="result-replay" onClick={onReplay}>
+          {completed ? "同じ文章をもう一度読む" : "最初からもう一度読む"}
+        </button>
+        <button type="button" className="result-back" onClick={onBack}>
+          別の文章を読む
+        </button>
+      </div>
     </main>
   );
 }
