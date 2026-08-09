@@ -72,6 +72,15 @@ describe("requestPreparedChunks", () => {
     });
   });
 
+  it("rejects with the worker's own message when preparation throws inside it", async () => {
+    const port = new FakePort();
+    const promise = requestPreparedChunks(port, { text: "hi", lang: "en", profile: createDefaultProfile("en") });
+
+    port.emitMessage({ type: "prepare-failed", message: "RangeError: chunks and terrain must have the same length" });
+
+    await expect(promise).rejects.toThrow("chunks and terrain must have the same length");
+  });
+
   it("rejects when the worker reports an error", async () => {
     const port = new FakePort();
     const promise = requestPreparedChunks(port, { text: "hi", lang: "en", profile: createDefaultProfile("en") });

@@ -171,8 +171,11 @@ export function App(): JSX.Element {
           terrain: prepared.terrain,
         });
       })
-      .catch(() => {
-        setError("読み込みに失敗しました。もう一度試してください。");
+      .catch((cause: unknown) => {
+        // 実際の原因を画面に出す。握り潰すと dev で何も追えない。
+        const detail = cause instanceof Error ? cause.message : String(cause);
+        setError(`読み込みに失敗しました: ${detail}`);
+        console.error("[crest] prepare failed", cause);
       })
       .finally(() => setIsPreparing(false));
   };

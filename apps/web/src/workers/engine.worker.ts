@@ -13,6 +13,11 @@ export interface PrepareRequest {
   frequency?: FrequencyExport;
 }
 
+export interface PreparedFailure {
+  type: "prepare-failed";
+  message: string;
+}
+
 export interface PreparedResponse {
   type: "prepared";
   readerChunks: ReaderChunk[];
@@ -26,23 +31,34 @@ self.onmessage = (event: MessageEvent<PrepareRequest>) => {
   const request = event.data;
   if (request.type !== "prepare") return;
 
-  // FrequencyTable はメソッドを持つため postMessage の構造化複製を越えられない。
-  // 蓄積カウントだけを受け渡し、テーブル自体は Worker 内で組み立てる。
-  const freq = createLanguageFrequencyTable(request.lang, request.frequency);
+  try {
 
-  // 地形を先に計算し、記録はそのあと。順序を逆にすると、いま読もうとしている
-  // 文章の語がその場で「既知」になり、同じ文章の未知語コストが下がってしまう
-  // (T3 で直した目的変数リークと同じ構図)。
-  const chunks = segment(request.text, request.lang, request.profile);
-  const terrain = buildTerrain(chunks, request.lang, request.profile, freq);
-  freq.record(request.text, request.lang);
+    // FrequencyTable はメソッドを持つため postMessage の構造化複製を越えられない。
+    // 蓄積カウントだけを受け渡し、テーブル自体は Worker 内で組み立てる。
+    const freq = createLanguageFrequencyTable(request.lang, request.frequency);
 
-  const response: PreparedResponse = {
-    type: "prepared",
-    readerChunks: toReaderChunks(chunks, terrain),
-    chunks,
-    terrain,
-    frequency: freq.export(),
-  };
-  self.postMessage(response);
+    // 地形を先に計算し、記録はそのあと。順序を逆にすると、いま読もうとしている
+    // 文章の語がその場で「既知」になり、同じ文章の未知語コストが下がってしまう
+    // (T3 で直した目的変数リークと同じ構図)。
+    const chunks = segment(request.text, request.lang, request.profile);
+    const terrain = buildTerrain(chunks, request.lang, request.profile, freq);
+    freq.record(request.text, request.lang);
+
+    const response: PreparedResponse = {
+      type: "prepared",
+      readerChunks: toReaderChunks(chunks, terrain),
+      chunks,
+      terrain,
+      frequency: freq.export(),
+    };
+    self.postMessage(response);
+  } catch (cause) {
+    // 握り潰すと画面には「失敗しました」しか出ず、原因がまったく追えない。
+    // 実際の例外メッセージを呼び出し側まで運ぶ。
+    const failure: PreparedFailure = {
+      type: "prepare-failed",
+      message: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause),
+    };
+    self.postMessage(failure);
+  }
 };

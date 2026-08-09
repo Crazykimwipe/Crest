@@ -1,7 +1,7 @@
 import type { Chunk, TerrainPoint, UserProfile } from "@crest/engine";
 import type { ReaderChunk } from "../reader/loop.js";
 import type { FrequencyExport } from "../frequency/table.js";
-import type { PrepareRequest, PreparedResponse } from "./engine.worker.js";
+import type { PrepareRequest, PreparedFailure, PreparedResponse } from "./engine.worker.js";
 
 /**
  * postMessage/onmessage を Promise にくるむための最小インターフェース。
@@ -32,9 +32,14 @@ export function requestPreparedChunks(
   },
 ): Promise<PreparedSession> {
   return new Promise((resolve, reject) => {
-    const onMessage = (event: MessageEvent<PreparedResponse>): void => {
+    const onMessage = (event: MessageEvent<PreparedResponse | PreparedFailure>): void => {
       cleanup();
-      const { readerChunks, chunks, terrain, frequency } = event.data;
+      const data = event.data;
+      if (data.type === "prepare-failed") {
+        reject(new Error(data.message));
+        return;
+      }
+      const { readerChunks, chunks, terrain, frequency } = data;
       resolve({ readerChunks, chunks, terrain, frequency });
     };
     const onError = (event: ErrorEvent): void => {
