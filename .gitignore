@@ -7,4 +7,5 @@ coverage/
 .env.*
 !.env.example
 .vite/
+.wrangler/
 tools/annotate/raw/
