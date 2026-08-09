@@ -34,7 +34,7 @@ export function loadProfile(storage: StorageLike, lang: "ja" | "en"): UserProfil
   if (!isPlainObject(parsed)) return fallback;
 
   const { baseSpeed, targetChunkLen, weights, stats } = parsed;
-  if (typeof baseSpeed !== "number" || !Number.isFinite(baseSpeed)) return fallback;
+  if (typeof baseSpeed !== "number" || !Number.isFinite(baseSpeed) || baseSpeed <= 0) return fallback;
   if (typeof targetChunkLen !== "number" || !Number.isFinite(targetChunkLen)) return fallback;
   if (!isPlainObject(weights) || !isPlainObject(stats)) return fallback;
 

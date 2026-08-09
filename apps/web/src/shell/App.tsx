@@ -10,12 +10,21 @@ import { createTerrainStripRenderer } from "../reader/terrain.js";
 import { createEngineWorker } from "../workers/createEngineWorker.js";
 import { requestPreparedChunks } from "../workers/requestPreparedChunks.js";
 import { countAutomatized, loadProfile, saveProfile } from "../profile/storage.js";
+import { baseSpeedAfterSession, baseSpeedToCruiseMultiplier } from "../profile/cruise.js";
+import {
+  loadPreviousSession,
+  savePreviousSession,
+} from "../profile/sessionMetrics.js";
+import type { SessionMetrics } from "../profile/sessionMetrics.js";
 import { loadFrequency, saveFrequency } from "../frequency/storage.js";
 import type { FrequencyExport } from "../frequency/table.js";
 import { detectLang } from "./detectLang.js";
-import { applyTheme, resolveInitialTheme, toggleTheme } from "./theme.js";
+import { applyTheme, resolveInitialTheme, THEME_STORAGE_KEY } from "./theme.js";
 import type { Theme } from "./theme.js";
 import { ResultScreen } from "./ResultScreen.js";
+import { sampleTextFor } from "./sampleText.js";
+import { isCompletedSession, summarizeSession } from "./sessionSummary.js";
+import { ThemeSwitcher } from "./ThemeSwitcher.js";
 
 interface Session {
   textId: string;
@@ -29,9 +38,8 @@ interface Result {
   terrain: readonly TerrainPoint[];
   events: readonly ReadEvent[];
   automatizedCount: number;
+  previousMetrics: SessionMetrics | null;
 }
-
-const THEME_STORAGE_KEY = "crest:theme";
 
 /** React はホーム/結果の状態とマウント・破棄のみを持つ。読書ループの中身には触らない。 */
 export function App(): JSX.Element {
@@ -84,16 +92,30 @@ export function App(): JSX.Element {
       const current = profileRef.current;
       if (current === null) return;
 
-      const next = updateProfile(current, events, session.chunks, session.terrain);
+      const summary = summarizeSession(events);
+      const completed = isCompletedSession(events);
+      const previousMetrics = loadPreviousSession(localStorage, session.lang);
+      const learnedProfile = updateProfile(current, events, session.chunks, session.terrain);
+      const next = {
+        ...learnedProfile,
+        baseSpeed: baseSpeedAfterSession(learnedProfile.baseSpeed, summary.finalSpeed, completed),
+      };
       profileRef.current = next;
       saveProfile(localStorage, next);
       if (frequencyRef.current !== undefined) {
         saveFrequency(localStorage, frequencyRef.current);
       }
+      if (completed) {
+        savePreviousSession(localStorage, session.lang, {
+          finalSpeed: summary.finalSpeed,
+          chunksPerMinute: summary.chunksPerMinute,
+        });
+      }
       setResult({
         terrain: session.terrain,
         events: [...events],
         automatizedCount: countAutomatized(next),
+        previousMetrics,
       });
     };
 
@@ -102,11 +124,11 @@ export function App(): JSX.Element {
     const renderer: ReaderRenderer = {
       initialize(chunks, lang, reducedMotion): void {
         textRenderer.initialize(chunks, lang, reducedMotion);
-        terrainRenderer.initialize(session.terrain, reducedMotion);
+        terrainRenderer.initialize(session.terrain, chunks, reducedMotion);
       },
-      render(index, progress, state): void {
-        textRenderer.render(index, progress, state);
-        terrainRenderer.render(index);
+      render(index, progress, state, speed): void {
+        textRenderer.render(index, progress, state, speed);
+        terrainRenderer.render(index, progress, speed);
       },
       destroy(): void {
         textRenderer.destroy();
@@ -121,7 +143,7 @@ export function App(): JSX.Element {
       textId: session.textId,
       lang: session.lang,
       chunks: session.readerChunks,
-      startSpeed: 1,
+      startSpeed: baseSpeedToCruiseMultiplier(profileRef.current?.baseSpeed ?? 0),
       reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       onFinish: learn,
     }, renderer, frameDriver);
@@ -145,16 +167,14 @@ export function App(): JSX.Element {
     };
   }, [session]);
 
-  const handleToggleTheme = (): void => {
-    const next = toggleTheme(theme);
+  const handleThemeChange = (next: Theme): void => {
     setTheme(next);
     applyTheme(document.documentElement, next);
     localStorage.setItem(THEME_STORAGE_KEY, next);
   };
 
-  const handleSubmit = (event: FormEvent): void => {
-    event.preventDefault();
-    const trimmed = text.trim();
+  const startReading = (sourceText: string, requestedLang: "auto" | "ja" | "en"): void => {
+    const trimmed = sourceText.trim();
     if (trimmed.length === 0) {
       setError("文章を貼り付けてから読んでください。");
       return;
@@ -164,7 +184,7 @@ export function App(): JSX.Element {
 
     setError(null);
     setIsPreparing(true);
-    const lang = langChoice === "auto" ? detectLang(trimmed) : langChoice;
+    const lang = requestedLang === "auto" ? detectLang(trimmed) : requestedLang;
     const profile = loadProfile(localStorage, lang);
     profileRef.current = profile;
 
@@ -198,9 +218,21 @@ export function App(): JSX.Element {
       .finally(() => setIsPreparing(false));
   };
 
+  const handleSubmit = (event: FormEvent): void => {
+    event.preventDefault();
+    startReading(text, langChoice);
+  };
+
+  const handleSample = (): void => {
+    const sample = sampleTextFor(langChoice);
+    setText(sample.text);
+    startReading(sample.text, sample.lang);
+  };
+
   if (session !== null) {
     return (
       <main ref={interactionRoot} className="reader-shell">
+        <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
         <div className="reader-heading" aria-hidden="true">CREST</div>
         <div
           ref={readerRoot}
@@ -223,8 +255,8 @@ export function App(): JSX.Element {
         <div
           ref={terrainRoot}
           className="reader-terrain-strip"
-          role="img"
-          aria-label="現在地を示す読書中の地形"
+          role="group"
+          aria-label="現在地と読書進捗"
         />
       </main>
     );
@@ -236,6 +268,9 @@ export function App(): JSX.Element {
         terrain={result.terrain}
         events={result.events}
         automatizedCount={result.automatizedCount}
+        previousMetrics={result.previousMetrics}
+        theme={theme}
+        onThemeChange={handleThemeChange}
         onBack={() => setResult(null)}
       />
     );
@@ -243,14 +278,7 @@ export function App(): JSX.Element {
 
   return (
     <main className="home-shell">
-      <button
-        type="button"
-        className="theme-toggle"
-        onClick={handleToggleTheme}
-        aria-label={theme === "dark" ? "ライトモードに切り替え" : "ダークモードに切り替え"}
-      >
-        {theme === "dark" ? "light" : "dark"}
-      </button>
+      <ThemeSwitcher theme={theme} onChange={handleThemeChange} />
       <div className="home-heading" aria-hidden="true">CREST</div>
       <form className="home-form" onSubmit={handleSubmit}>
         <textarea
@@ -273,9 +301,14 @@ export function App(): JSX.Element {
             </button>
           ))}
         </div>
-        <button type="submit" className="home-submit" disabled={isPreparing}>
-          {isPreparing ? "準備中…" : "読む"}
-        </button>
+        <div className="home-actions">
+          <button type="button" className="home-sample" disabled={isPreparing} onClick={handleSample}>
+            サンプルで試す
+          </button>
+          <button type="submit" className="home-submit" disabled={isPreparing}>
+            {isPreparing ? "準備中…" : "読む"}
+          </button>
+        </div>
         {error !== null ? <p className="home-error" role="alert">{error}</p> : null}
       </form>
     </main>

@@ -1,6 +1,9 @@
 import type { ReadEvent, TerrainPoint } from "@crest/engine";
 import { buildTerrainGeometry } from "./terrainPath.js";
-import { formatDuration, summarizeSession } from "./sessionSummary.js";
+import { formatDuration, formatPercentDifference, summarizeSession } from "./sessionSummary.js";
+import type { SessionMetrics } from "../profile/sessionMetrics.js";
+import type { Theme } from "./theme.js";
+import { ThemeSwitcher } from "./ThemeSwitcher.js";
 
 const VIEW_WIDTH = 640;
 const VIEW_HEIGHT = 120;
@@ -9,6 +12,9 @@ export interface ResultScreenProps {
   terrain: readonly TerrainPoint[];
   events: readonly ReadEvent[];
   automatizedCount: number;
+  previousMetrics: SessionMetrics | null;
+  theme: Theme;
+  onThemeChange(theme: Theme): void;
   onBack(): void;
 }
 
@@ -17,12 +23,27 @@ export interface ResultScreenProps {
  * 予測(山)と実測(印)が一致していれば、地形モデルが当たっているということ。
  */
 export function ResultScreen(props: ResultScreenProps): JSX.Element {
-  const { terrain, events, automatizedCount, onBack } = props;
+  const {
+    terrain,
+    events,
+    automatizedCount,
+    previousMetrics,
+    theme,
+    onThemeChange,
+    onBack,
+  } = props;
   const geometry = buildTerrainGeometry(terrain, events, VIEW_WIDTH, VIEW_HEIGHT);
   const summary = summarizeSession(events);
+  const speedDifference = previousMetrics === null
+    ? null
+    : formatPercentDifference(summary.finalSpeed, previousMetrics.finalSpeed);
+  const paceDifference = previousMetrics === null
+    ? null
+    : formatPercentDifference(summary.chunksPerMinute, previousMetrics.chunksPerMinute);
 
   return (
     <main className="result-shell">
+      <ThemeSwitcher theme={theme} onChange={onThemeChange} />
       <div className="result-heading" aria-hidden="true">CREST</div>
 
       <section className="result-body">
@@ -56,11 +77,25 @@ export function ResultScreen(props: ResultScreenProps): JSX.Element {
           </div>
           <div>
             <dt>巡航</dt>
-            <dd>{summary.finalSpeed.toFixed(2)}×</dd>
+            <dd>
+              {summary.finalSpeed.toFixed(2)}×
+              {speedDifference === null ? null : (
+                <small className="result-comparison">
+                  前回比 {speedDifference}
+                </small>
+              )}
+            </dd>
           </div>
           <div>
             <dt>チャンク毎分</dt>
-            <dd>{Math.round(summary.chunksPerMinute)}</dd>
+            <dd>
+              {Math.round(summary.chunksPerMinute)}
+              {paceDifference === null ? null : (
+                <small className="result-comparison">
+                  前回比 {paceDifference}
+                </small>
+              )}
+            </dd>
           </div>
           <div>
             <dt>ブレーキ</dt>

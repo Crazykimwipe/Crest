@@ -1,4 +1,5 @@
 import type { FeatureWeights, UserProfile } from "@crest/engine";
+import { DEFAULT_BASE_SPEED } from "./cruise.js";
 
 /**
  * 初回セッション用の既定プロファイル。
@@ -22,7 +23,7 @@ const NEUTRAL_WEIGHTS: FeatureWeights = {
 
 export function createDefaultProfile(lang: "ja" | "en"): UserProfile {
   return {
-    baseSpeed: 300,
+    baseSpeed: DEFAULT_BASE_SPEED,
     targetChunkLen: DEFAULT_TARGET_CHUNK_LEN[lang],
     weights: { ...NEUTRAL_WEIGHTS },
     stats: {},

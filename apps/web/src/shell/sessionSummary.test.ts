@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, summarizeSession } from "./sessionSummary.js";
+import {
+  formatDuration,
+  formatPercentDifference,
+  isCompletedSession,
+  summarizeSession,
+} from "./sessionSummary.js";
 import type { ReadEvent } from "@crest/engine";
 
 describe("summarizeSession", () => {
@@ -37,6 +42,11 @@ describe("summarizeSession", () => {
     ];
     expect(summarizeSession(events).finalSpeed).toBeCloseTo(1.02);
   });
+
+  it("distinguishes a completed session from an interrupted log", () => {
+    expect(isCompletedSession([{ t: 0, type: "session_end", chunkIndex: 0 }])).toBe(true);
+    expect(isCompletedSession([{ t: 0, type: "session_start", textId: "t", speed: 1 }])).toBe(false);
+  });
 });
 
 describe("formatDuration", () => {
@@ -45,4 +55,17 @@ describe("formatDuration", () => {
     expect(formatDuration(65_000)).toBe("1分05秒");
     expect(formatDuration(342_000)).toBe("5分42秒");
   });
+});
+
+describe("formatPercentDifference", () => {
+  it("formats positive, negative, and unchanged values without evaluation language", () => {
+    expect(formatPercentDifference(108, 100)).toBe("+8%");
+    expect(formatPercentDifference(92, 100)).toBe("-8%");
+    expect(formatPercentDifference(100.4, 100)).toBe("±0%");
+  });
+
+  it.each([0, Number.NaN, Number.POSITIVE_INFINITY])(
+    "omits a comparison against an invalid previous value: %s",
+    (previous) => expect(formatPercentDifference(100, previous)).toBeNull(),
+  );
 });

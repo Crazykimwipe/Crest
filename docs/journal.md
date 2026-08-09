@@ -5,6 +5,52 @@
 
 ## 2026-08-09
 
+- 終えたこと: next-task A の長押し時に3チャンクが重なる不具合を修正。
+- 実測した原因:
+  - `prefers-reduced-motion: reduce` が有効な実ブラウザでは、通常時の3層がすべて
+    `matrix(1, 0, 0, 1, 0, 0)` だった。チャンク自体は `font-size: 38.4px`、
+    `line-height: 48px`、実高 `47.99px`、`white-space: nowrap` で、CSSの
+    `calc()` や行間不足は原因ではなかった
+  - renderer は `held` で前後層を opacity `0.55` に戻す一方、transform は
+    reduced-motion 分岐を優先して3層とも0pxに固定していた。そのため、長押し時だけ
+    同一点にある3層が同時に見えて重なっていた
+- 対処: `held` の静的な3層配置を reduced-motion より優先した。アニメーションは
+  増やさず、長押し中だけ `-82.56px / 0px / 82.56px` に即時配置する。
+- 実ブラウザ検証: 350ms超のpointer長押しで `held` 呼び出しを採取し、3層の
+  computed transform が `-82.56px / 0px / 82.56px`、opacity が
+  `0.55 / 1 / 0.55` で分離することを確認。reader viewport は
+  y=183.28〜471.28、terrain strip は y=624〜672 で重なりなし。
+  Console error/warn なし。通常/reduced-motion双方でheld transformが3種類になる
+  rendererテストを追加した
+- 終えたこと: next-task B の初見導線・読書情報・継続情報を実装。
+  - B1: ホームに「サンプルで試す」を追加。自動/日本語はLatin混在の日本語、
+    English選択時は英語を即開始する。実際の分割器で日英とも20〜40チャンクを検証
+  - B2: 地形内に進捗率と現在速度を反映した推定残り時間を追加。初期化時にsuffix sumと
+    固定digit nodeを生成し、rAF中は数値演算、既存textContent、marker transformだけを
+    更新する。同値frameでは書き込みを行わない
+  - B3: `UserProfile.baseSpeed` はWPM相当の絶対値、300=`1.00×`と仕様へ明記。
+    読了時の巡航倍率を絶対値に変換して保存し、次回は倍率へ戻してreader側で90%開始。
+    中断時は以前の値を保つ。engine型・実装の変更なし
+  - B4: 言語別の直近読了metricsを`crest:last-session:v1`へ最小保存し、リザルトの
+    巡航/チャンク毎分に前回比を追加。初回は非表示、負差も本文色・低opacityで表示
+- 実ブラウザ検証: サンプル1クリックで日本語読書へ遷移し、進捗5%・残り9秒を確認。
+  English選択も英語サンプルへ切替。390×844で横overflowなし、進捗/残りを視認。
+  次回巡航は前回値の90%から始まり、リザルトの`前回比 -10%`が本文色・opacity 0.55、
+  Console error/warnなしを確認
+- 終えたこと: next-task C。初見・迷い・継続・片手・アクセシビリティの6提案を
+  `docs/ux-proposals.md`に記録。実装はしていない。実画面監査で見つけた
+  「100%になっても終える操作までリザルトへ移らない」点を最優先候補にした
+- 追記対応:
+  - 読書中の地形を、全体位置を示す24pxのoverviewと現在地±10チャンクを示す
+    48pxのfocusの二段構成へ変更。現在地と周辺の山谷を同時に読めるようにした。
+    focusの移動・拡大率は初期化時に全index分を計算し、rAF中は既存要素の
+    transformだけを更新する
+  - テーマをDark / Warm / Blueの明示選択へ変更し、読書中・リザルトでも切替可能にした。
+    旧`light`保存値はWarmへ移行。Blueは白`#F7FAFF`・濃紺`#13243A`・青`#2563EB`
+  - 実ブラウザでBlueの3変数、選択状態、72px=24px+48pxの地形DOM、全体/現在地周辺の
+    ラベル、overview/focus両markerの移動、横overflowなしを確認
+- 最終検証: pnpm 9.12.0固定でlint緑、engine 63 + web 102 = 165 tests緑、
+  production build緑、`git diff --check`緑。`packages/engine`の変更なし
 - 終えたこと: next-task A の「読む」が失敗する不具合を修正。
 - 原因:
   - `sw.js` が開発中も全GETを cache-first で保持していた。Chrome の

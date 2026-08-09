@@ -12,7 +12,7 @@ export interface ReaderChunk {
 
 export interface ReaderRenderer {
   initialize(chunks: readonly ReaderChunk[], lang: "en" | "ja", reducedMotion: boolean): void;
-  render(index: number, progress: number, state: ReaderState): void;
+  render(index: number, progress: number, state: ReaderState, speed: number): void;
   destroy(): void;
 }
 
@@ -128,7 +128,7 @@ export function createReaderLoop(
       lastAccelAt = now;
     }
     events.push({ t: now, type: "chunk_shown", chunkIndex: index, plannedMs, speed });
-    renderer.render(index, 0, state);
+    renderer.render(index, 0, state, speed);
   };
 
   const complete = (now: number): void => {
@@ -136,7 +136,7 @@ export function createReaderLoop(
     cancelFrame();
     state = "finished";
     events.push({ t: now, type: "session_end", chunkIndex: index });
-    renderer.render(index, 1, state);
+    renderer.render(index, 1, state, speed);
     options.onFinish?.(events);
   };
 
@@ -165,7 +165,7 @@ export function createReaderLoop(
     } else {
       const duration = deadline - shownAt;
       const progress = duration > 0 ? Math.min(1, Math.max(0, (now - shownAt) / duration)) : 1;
-      renderer.render(index, progress, state);
+      renderer.render(index, progress, state, speed);
     }
     scheduleFrame();
   }
@@ -213,7 +213,7 @@ export function createReaderLoop(
       deadline = shownAt + durationFor(index);
       state = "braked";
       events.push({ t: now, type: "brake", chunkIndex: index, speed });
-      renderer.render(index, 0, state);
+      renderer.render(index, 0, state, speed);
     },
     hold(now: number): void {
       assertFinite(now, "now");
@@ -223,7 +223,7 @@ export function createReaderLoop(
       state = "held";
       lastAccelAt = now;
       events.push({ t: now, type: "hold_start", chunkIndex: index });
-      renderer.render(index, 0, state);
+      renderer.render(index, 0, state, speed);
     },
     resume(now: number): void {
       assertFinite(now, "now");
@@ -246,7 +246,7 @@ export function createReaderLoop(
       deadline = shownAt + durationFor(index);
       if (state === "braked") state = "cruise";
       events.push({ t: now, type: "accel_step", speed });
-      renderer.render(index, 0, state);
+      renderer.render(index, 0, state, speed);
     },
     finish(now: number): void {
       assertFinite(now, "now");

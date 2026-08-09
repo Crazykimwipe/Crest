@@ -4,7 +4,7 @@
 
 /*
   色は3つまで(背景・本文・アクセント1色)。design-spec §7.2。
-  ダークが既定。ライトはここに定義する3色セットを別途持つのみで、4色目は足さない。
+  ダークが既定。各テーマは同じ3役だけを差し替え、4色目は足さない。
 */
 :root {
   --crest-bg: #0B0D10;
@@ -16,10 +16,16 @@
   font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="warm"] {
   --crest-bg: #F6F3EA;
   --crest-text: #17140F;
   --crest-accent: #9A5B12;
+}
+
+:root[data-theme="blue"] {
+  --crest-bg: #F7FAFF;
+  --crest-text: #13243A;
+  --crest-accent: #2563EB;
 }
 
 body {
@@ -40,7 +46,7 @@ textarea {
   --reader-padding: clamp(1.25rem, 4vw, 3rem);
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr auto 48px;
+  grid-template-rows: auto 1fr auto 72px;
   box-sizing: border-box;
   padding: var(--reader-padding);
   background: var(--crest-bg);
@@ -133,11 +139,38 @@ textarea {
 
 .reader-terrain-strip {
   position: relative;
-  height: 48px;
+  height: 72px;
   width: calc(100% + 2 * var(--reader-padding));
   margin-inline: calc(0px - var(--reader-padding));
   margin-bottom: calc(0px - var(--reader-padding));
   overflow: hidden;
+}
+
+.reader-terrain-overview,
+.reader-terrain-focus {
+  position: absolute;
+  inset-inline: 0;
+  overflow: hidden;
+}
+
+.reader-terrain-overview {
+  inset-block-start: 0;
+  height: 24px;
+  border-block-end: 1px solid color-mix(in srgb, var(--crest-text) 12%, transparent);
+  opacity: 0.72;
+}
+
+.reader-terrain-focus {
+  inset-block-end: 0;
+  height: 48px;
+}
+
+.reader-terrain-focus-track {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 160ms ease-out;
 }
 
 .reader-terrain-svg {
@@ -159,6 +192,14 @@ textarea {
   vector-effect: non-scaling-stroke;
 }
 
+.reader-terrain-focus .reader-terrain-area {
+  fill: color-mix(in srgb, var(--crest-accent) 22%, transparent);
+}
+
+.reader-terrain-focus .reader-terrain-line {
+  stroke-width: 1.75;
+}
+
 .reader-terrain-marker {
   position: absolute;
   inset-block: 0;
@@ -175,12 +216,74 @@ textarea {
   transition: none;
 }
 
+.reader-terrain-focus-track--reduced {
+  transition: none;
+}
+
+.reader-terrain-focus-marker {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(100% - 2px);
+  border-inline-start: 2px solid var(--crest-text);
+  opacity: 0.92;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 160ms ease-out;
+}
+
+.reader-terrain-label {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: var(--reader-padding);
+  color: var(--crest-text);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.reader-terrain-label--overview {
+  inset-block-start: 0.16rem;
+}
+
+.reader-terrain-label--focus {
+  inset-block-end: 0.18rem;
+}
+
+.reader-terrain-status {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.16rem;
+  inset-inline-end: var(--reader-padding);
+  display: flex;
+  gap: 0.8rem;
+  color: var(--crest-text);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  opacity: 0.62;
+  pointer-events: none;
+}
+
+.reader-terrain-progress,
+.reader-terrain-remaining {
+  white-space: nowrap;
+}
+
+.reader-terrain-digit {
+  display: inline-block;
+  min-width: 0.62em;
+  text-align: end;
+}
+
 /* --- ホーム画面 --- */
 
 .home-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto 1fr;
   box-sizing: border-box;
   padding: clamp(1.25rem, 4vw, 3rem);
   background: var(--crest-bg);
@@ -196,21 +299,42 @@ textarea {
   justify-self: center;
 }
 
-.theme-toggle {
-  justify-self: end;
-  background: none;
-  border: 1px solid var(--crest-accent);
-  color: var(--crest-accent);
+.theme-switcher {
+  position: fixed;
+  z-index: 10;
+  inset-block-start: clamp(0.75rem, 2vw, 1.25rem);
+  inset-inline-end: clamp(0.75rem, 2vw, 1.25rem);
+  display: flex;
+  gap: 0.16rem;
+  padding: 0.18rem;
+  background: color-mix(in srgb, var(--crest-bg) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crest-text) 18%, transparent);
   border-radius: 999px;
-  padding: 0.3rem 0.9rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.05em;
+  backdrop-filter: blur(12px);
+}
+
+.theme-option {
+  min-height: 1.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.25rem 0.62rem;
+  color: var(--crest-text);
+  font-size: 0.64rem;
+  letter-spacing: 0.035em;
+  opacity: 0.48;
   cursor: pointer;
 }
 
-.theme-toggle:hover,
-.theme-toggle:focus-visible {
-  opacity: 0.8;
+.theme-option:hover,
+.theme-option:focus-visible {
+  opacity: 0.82;
+}
+
+.theme-option[aria-pressed="true"] {
+  background: var(--crest-accent);
+  color: var(--crest-bg);
+  opacity: 1;
 }
 
 .home-form {
@@ -262,12 +386,17 @@ textarea {
   opacity: 1;
 }
 
-.home-submit {
-  justify-self: center;
+.home-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.home-submit,
+.home-sample {
   min-width: 10rem;
-  background: var(--crest-accent);
-  color: var(--crest-bg);
-  border: none;
   border-radius: 999px;
   padding: 0.85rem 2rem;
   font-size: 1rem;
@@ -275,7 +404,20 @@ textarea {
   cursor: pointer;
 }
 
-.home-submit:disabled {
+.home-submit {
+  background: var(--crest-accent);
+  color: var(--crest-bg);
+  border: none;
+}
+
+.home-sample {
+  background: transparent;
+  color: var(--crest-accent);
+  border: 1px solid var(--crest-accent);
+}
+
+.home-submit:disabled,
+.home-sample:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -291,7 +433,9 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .reader-layer,
   .reader-chunk,
-  .reader-terrain-marker {
+  .reader-terrain-marker,
+  .reader-terrain-focus-marker,
+  .reader-terrain-focus-track {
     transition: none;
   }
 }
@@ -377,6 +521,16 @@ textarea {
   margin: 0;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
+}
+
+.result-comparison {
+  display: block;
+  margin-top: 0.2rem;
+  color: inherit;
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  opacity: 0.55;
 }
 
 .result-back {

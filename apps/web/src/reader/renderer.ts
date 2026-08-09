@@ -73,9 +73,9 @@ export function createDomReaderRenderer(root: HTMLElement): ReaderRenderer {
         const layer = layers[layerIndex];
         if (layer === undefined) continue;
         const visualIndex = layerIndex;
-        layer.element.style.transform = reducedMotion
-          ? REDUCED_TRANSFORM
-          : held ? HELD_TRANSFORMS[visualIndex]! : NORMAL_TRANSFORMS[visualIndex]!;
+        layer.element.style.transform = held
+          ? HELD_TRANSFORMS[visualIndex]!
+          : reducedMotion ? REDUCED_TRANSFORM : NORMAL_TRANSFORMS[visualIndex]!;
         layer.element.style.opacity = held
           ? HELD_OPACITIES[visualIndex]!
           : braked

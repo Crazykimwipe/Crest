@@ -47,6 +47,17 @@ export function summarizeSession(events: readonly ReadEvent[]): SessionSummary {
   };
 }
 
+export function isCompletedSession(events: readonly ReadEvent[]): boolean {
+  return events.some((event) => event.type === "session_end");
+}
+
+export function formatPercentDifference(current: number, previous: number): string | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return null;
+  const rounded = Math.round(((current - previous) / previous) * 100);
+  if (rounded === 0) return "±0%";
+  return rounded > 0 ? `+${rounded}%` : `${rounded}%`;
+}
+
 export function formatDuration(ms: number): string {
   const totalSeconds = Math.round(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);

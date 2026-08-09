@@ -35,10 +35,17 @@ describe("loadProfile", () => {
     expect(loadProfile(storage, "en")).toEqual(createDefaultProfile("en"));
   });
 
+  it.each([0, -300])("falls back when baseSpeed is not positive: %s", (baseSpeed) => {
+    const broken = { ...createDefaultProfile("en"), baseSpeed };
+    const storage = memoryStorage({ [PROFILE_STORAGE_KEY]: JSON.stringify(broken) });
+    expect(loadProfile(storage, "en")).toEqual(createDefaultProfile("en"));
+  });
+
   it("round-trips a saved profile", () => {
     const storage = memoryStorage();
     const profile: UserProfile = {
       ...createDefaultProfile("ja"),
+      baseSpeed: 372,
       stats: { "本を": stat("本を", "automatized", 10) },
     };
     saveProfile(storage, profile);

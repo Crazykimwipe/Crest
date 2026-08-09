@@ -75,14 +75,14 @@ describe("createDomReaderRenderer", () => {
     const spansBefore = root.children.flatMap((layer) => [...layer.children]);
     const elementCount = document.elementsCreated;
 
-    renderer.render(0, 0, "cruise");
+    renderer.render(0, 0, "cruise", 1);
     expect(spansBefore.map((span) => span.textContent)).toEqual(["", "Read", "日本語を"]);
-    renderer.render(1, 0.25, "cruise");
+    renderer.render(1, 0.25, "cruise", 1);
     expect(spansBefore.map((span) => span.textContent)).toEqual(["Read", "日本語を", "PWAで読む"]);
     const writesAtIndexOne = spansBefore.map((span) => span.textWrites);
-    renderer.render(1, 0.75, "held");
+    renderer.render(1, 0.75, "held", 1);
     expect(spansBefore.map((span) => span.textWrites)).toEqual(writesAtIndexOne);
-    renderer.render(3, 0, "cruise");
+    renderer.render(3, 0, "cruise", 1);
     expect(spansBefore.map((span) => span.textContent)).toEqual(["PWAで読む", "again", ""]);
 
     expect(document.elementsCreated).toBe(elementCount);
@@ -105,7 +105,7 @@ describe("createDomReaderRenderer", () => {
     const renderer = createDomReaderRenderer(root as unknown as HTMLElement);
     renderer.initialize(chunks, "en", true);
 
-    renderer.render(1, 0.5, "cruise");
+    renderer.render(1, 0.5, "cruise", 1);
 
     expect(root.children.map((layer) => layer.style.transform)).toEqual([
       "translate3d(0, 0, 0)",
@@ -120,7 +120,7 @@ describe("createDomReaderRenderer", () => {
     const renderer = createDomReaderRenderer(root as unknown as HTMLElement);
     renderer.initialize(chunks, "ja", true);
 
-    renderer.render(1, 0, "braked");
+    renderer.render(1, 0, "braked", 1);
 
     expect(root.children.map((layer) => layer.style.transform)).toEqual([
       "translate3d(0, 0, 0)",
@@ -128,5 +128,17 @@ describe("createDomReaderRenderer", () => {
       "translate3d(0, 0, 0)",
     ]);
     expect(root.children.map((layer) => layer.style.opacity).sort()).toEqual(["0.1", "0.1", "0.72"]);
+  });
+
+  it.each([false, true])("keeps all three held layers at distinct positions (reduced motion: %s)", (reducedMotion) => {
+    const { root } = createRoot();
+    const renderer = createDomReaderRenderer(root as unknown as HTMLElement);
+    renderer.initialize(chunks, "ja", reducedMotion);
+
+    renderer.render(1, 0.5, "held", 1);
+
+    const transforms = root.children.map((layer) => layer.style.transform);
+    expect(new Set(transforms).size).toBe(3);
+    expect(root.children.map((layer) => layer.style.opacity)).toEqual(["0.55", "1", "0.55"]);
   });
 });

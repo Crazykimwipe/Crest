@@ -34,15 +34,15 @@ class ManualFrames implements ReaderFrameDriver {
 
 class RecordingRenderer implements ReaderRenderer {
   initialized: { chunks: readonly ReaderChunk[]; lang: "en" | "ja"; reducedMotion: boolean } | null = null;
-  frames: Array<{ index: number; progress: number; state: ReaderState }> = [];
+  frames: Array<{ index: number; progress: number; state: ReaderState; speed: number }> = [];
   destroyed = false;
 
   initialize(chunks: readonly ReaderChunk[], lang: "en" | "ja", reducedMotion: boolean): void {
     this.initialized = { chunks, lang, reducedMotion };
   }
 
-  render(index: number, progress: number, state: ReaderState): void {
-    this.frames.push({ index, progress, state });
+  render(index: number, progress: number, state: ReaderState, speed: number): void {
+    this.frames.push({ index, progress, state, speed });
   }
 
   destroy(): void {
@@ -58,6 +58,24 @@ const english: readonly ReaderChunk[] = [
 ];
 
 describe("createReaderLoop", () => {
+  it("starts at 90% of the restored previous cruise multiplier", () => {
+    const frames = new ManualFrames();
+    const renderer = new RecordingRenderer();
+    const loop = createReaderLoop({
+      textId: "restored-cruise",
+      lang: "en",
+      chunks: english,
+      startSpeed: 1.4,
+      calibrationChunks: 1,
+      reducedMotion: false,
+    }, renderer, frames);
+
+    loop.start(0);
+
+    expect(loop.speed).toBeCloseTo(1.26);
+    expect(loop.events[0]).toEqual({ t: 0, type: "session_start", textId: "restored-cruise", speed: 1.26 });
+  });
+
   it("runs idle → calibrating → cruise ⇄ braked → held → finished and records each action", () => {
     const frames = new ManualFrames();
     const renderer = new RecordingRenderer();
@@ -228,7 +246,7 @@ describe("createReaderLoop", () => {
     loop.start(0);
 
     expect(renderer.initialized).toEqual({ chunks, lang, reducedMotion: true });
-    expect(renderer.frames[0]).toEqual({ index: 0, progress: 0, state: "cruise" });
+    expect(renderer.frames[0]).toEqual({ index: 0, progress: 0, state: "cruise", speed: 0.9 });
   });
 
   it("does not schedule frames while held and cleans up its injected collaborators", () => {
