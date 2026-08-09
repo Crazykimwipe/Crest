@@ -19,6 +19,7 @@ import type { SessionMetrics } from "../profile/sessionMetrics.js";
 import { loadFrequency, saveFrequency } from "../frequency/storage.js";
 import type { FrequencyExport } from "../frequency/table.js";
 import { detectLang } from "./detectLang.js";
+import { scheduleCompletionTransition } from "./completionTransition.js";
 import { applyTheme, resolveInitialTheme, THEME_STORAGE_KEY } from "./theme.js";
 import type { Theme } from "./theme.js";
 import { ResultScreen } from "./ResultScreen.js";
@@ -82,6 +83,7 @@ export function App(): JSX.Element {
     if (surface === null || terrainSurface === null || inputTarget === null) return;
 
     let learned = false;
+    let completionTimer: number | null = null;
     /**
      * 学習ループを閉じる唯一の場所。読み切っても中断しても一度だけ走る。
      * ここで updateProfile を呼ばないと、アプリは何も覚えないまま終わる。
@@ -145,7 +147,14 @@ export function App(): JSX.Element {
       chunks: session.readerChunks,
       startSpeed: baseSpeedToCruiseMultiplier(profileRef.current?.baseSpeed ?? 0),
       reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-      onFinish: learn,
+      onFinish: (events) => {
+        learn(events);
+        completionTimer = scheduleCompletionTransition(
+          events,
+          (callback, delayMs) => window.setTimeout(callback, delayMs),
+          () => setSession(null),
+        );
+      },
     }, renderer, frameDriver);
     const input = bindReaderInput(inputTarget, loop, {
       now: () => performance.now(),
@@ -161,6 +170,7 @@ export function App(): JSX.Element {
 
     return () => {
       // 中断(戻る)でも学習を取りこぼさない。onFinish 済みなら learned で弾かれる。
+      if (completionTimer !== null) window.clearTimeout(completionTimer);
       learn(loop.events);
       input.destroy();
       loop.destroy();
